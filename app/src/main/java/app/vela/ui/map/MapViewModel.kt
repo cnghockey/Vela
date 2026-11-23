@@ -3799,13 +3799,20 @@ class MapViewModel @Inject constructor(
                     val d = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { dataSource.detourAlongRoute(route, along) }
                     withTimeoutOrNull(DETOUR_WAIT_MS) { d.await() } ?: run { d.cancel(); null }
                 }
-                val shown = priced ?: along
+                // Places priced as too far off the route are hidden (Settings > Navigation).
+                val limit = app.vela.ui.MaxDetour.minutes.value
+                val shown = priced?.let { app.vela.core.data.AlongRouteDetour.within(it, limit) } ?: along
                 _state.update {
                     it.copy(
                         results = shown,
                         selected = null,
                         searching = false,
-                        status = if (along.isEmpty()) appContext.getString(R.string.mapvm_none_found_along_route, query) else null, statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null,
+                        status = when {
+                            shown.isNotEmpty() -> null
+                            along.isNotEmpty() && limit > 0 -> appContext.getString(R.string.mapvm_none_within_detour, query, limit)
+                            else -> appContext.getString(R.string.mapvm_none_found_along_route, query)
+                        },
+                        statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null,
                     )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
