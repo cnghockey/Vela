@@ -1428,7 +1428,7 @@
     <string name="route_toll_range">Péage d\'environ %1$s à %2$s</string>
     <string name="route_toll_range_fee">Péage d\'environ %1$s à %2$s + %3$s de frais</string>
     <string name="settings_toll_transponder">J\'ai un transpondeur de péage</string>
-    <string name="settings_toll_transponder_hint">Sans transpondeur, le péage affiché sur un trajet inclut les frais d'un passage facturé à votre plaque.</string>
+    <string name="settings_toll_transponder_hint">Sans transpondeur, le péage affiché sur un trajet inclut les frais d\'un passage facturé à votre plaque.</string>
     <string name="settings_road_works">Travaux et fermetures</string>
     <string name="settings_road_works_hint">Au Québec, signale un chantier, une fermeture ou une restriction de voie devant vous sur votre trajet. Les données ouvertes du ministère des Transports du Québec sur ses propres routes (autoroutes et routes numérotées). Demandées seulement quand votre trajet entre au Québec. Le ministère voit votre adresse IP et aucune position.</string>
     <string name="settings_photo_radar">Sites de radar photo</string>
