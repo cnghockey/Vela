@@ -167,4 +167,15 @@ class AlongRouteDetourTest {
         val url = AlongRouteDetour.tableUrl(a, listOf(a, a), listOf(p, p), listOf(a, a))
         assertTrue(url, url.endsWith("?sources=0;1;2;3;4&destinations=3;4;5;6&annotations=duration,distance"))
     }
+
+    @Test
+    fun placesPricedBeyondTheLimitAreHiddenAndUnpricedOnesStay() {
+        val ten = place("ten").copy(detourSeconds = 600)
+        val exactly = place("exactly").copy(detourSeconds = 900)
+        val over = place("over").copy(detourSeconds = 901)
+        val unpriced = place("unpriced")
+        assertEquals(listOf("ten", "exactly", "unpriced"), AlongRouteDetour.within(listOf(ten, exactly, over, unpriced), 15).map { it.id })
+        assertEquals(listOf("ten", "exactly", "over", "unpriced"), AlongRouteDetour.within(listOf(ten, exactly, over, unpriced), 0).map { it.id })
+        assertEquals(listOf("unpriced"), AlongRouteDetour.within(listOf(ten, exactly, over, unpriced), 5).map { it.id })
+    }
 }

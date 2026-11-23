@@ -123,6 +123,11 @@ object AlongRouteDetour {
         ) + unpriced
     }
 
+    /** [places] without those priced as more than [maxMinutes] off the route. A place with no price
+     *  stays: nothing says it is far. [maxMinutes] of 0 or less is no limit. */
+    fun within(places: List<Place>, maxMinutes: Int): List<Place> =
+        if (maxMinutes <= 0) places else places.filter { (it.detourSeconds ?: 0) <= maxMinutes * 60 }
+
     /**
      * [places] priced and ranked by one `table` request, or null when the open router does not
      * answer (the caller keeps the list it has). [route] is the road ahead of the car, whose

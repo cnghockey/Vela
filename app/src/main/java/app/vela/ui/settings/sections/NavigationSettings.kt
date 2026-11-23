@@ -110,6 +110,24 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
             onCheckedChange = { app.vela.ui.TollWarning.set(context, it) },
             hint = stringResource(R.string.settings_toll_warning_hint),
         )
+        // How far off the route a search along it may reach: the list hides what costs more.
+        androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(stringResource(R.string.settings_max_detour), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                val detourFocus = remember { List(app.vela.ui.MaxDetour.OPTIONS.size) { FocusRequester() } }
+                app.vela.ui.MaxDetour.OPTIONS.forEachIndexed { i, value ->
+                    FilterChip(
+                        selected = app.vela.ui.MaxDetour.minutes.value == value,
+                        onClick = { app.vela.ui.MaxDetour.set(context, value) },
+                        label = { Text(if (value == app.vela.ui.MaxDetour.OFF) stringResource(R.string.settings_max_detour_off) else app.vela.ui.formatDuration(value * 60.0)) },
+                        shape = CircleShape,
+                        modifier = Modifier.dpadHighlight(CircleShape).dpadRowSibling(detourFocus, i),
+                    )
+                }
+            }
+            Hint(stringResource(R.string.settings_max_detour_hint))
+        }
 
         // Route bar (issue #228). Off by default: it is extra chrome on the nav screen, and the
         // congestion color already on the route line covers some of the same ground.
@@ -633,6 +651,18 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
                 checked = app.vela.ui.BridgeAlert.on.value,
                 onCheckedChange = { app.vela.ui.BridgeAlert.set(context, it) },
                 hint = stringResource(R.string.settings_bridge_openings_hint),
+            )
+            ToggleRow(
+                label = stringResource(R.string.settings_road_works),
+                checked = app.vela.ui.RoadEventAlert.works.value,
+                onCheckedChange = { app.vela.ui.RoadEventAlert.setWorks(context, it) },
+                hint = stringResource(R.string.settings_road_works_hint),
+            )
+            ToggleRow(
+                label = stringResource(R.string.settings_photo_radar),
+                checked = app.vela.ui.RoadEventAlert.radar.value,
+                onCheckedChange = { app.vela.ui.RoadEventAlert.setRadar(context, it) },
+                hint = stringResource(R.string.settings_photo_radar_hint),
             )
         }
         Spacer(Modifier.height(8.dp))

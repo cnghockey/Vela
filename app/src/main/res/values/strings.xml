@@ -1428,6 +1428,14 @@
     <string name="settings_bridge_openings_hint">In the Netherlands, says when a movable bridge on your route is open or due to open as you reach it. Planned and live openings come from NDW\'s open road data, asked only when your route enters the Netherlands.</string>
     <string name="nav_bridge_open_ahead">Bridge ahead is open</string>
     <string name="nav_bridge_opening_ahead">Bridge ahead: opening planned at %1$s</string> <!-- format: %1$s is a clock time -->
+    <string name="settings_road_works">Road works and closures</string>
+    <string name="settings_road_works_hint">In Quebec, says when a work zone, a closure or a lane restriction is ahead on your route. It comes from the Quebec transport ministry\'s open data on its own roads: the autoroutes and the numbered routes. Asked only when your route enters Quebec. The ministry sees your IP address and no position.</string>
+    <string name="settings_photo_radar">Photo radar sites</string>
+    <string name="settings_photo_radar_hint">In Quebec, warns before a photo radar site on your route: the fixed radars and the places where a mobile unit can be. The sites come from the Quebec transport ministry\'s open data. A mobile unit is not always there, and the list does not show where one is now. Asked only when your route enters Quebec.</string>
+    <string name="nav_road_work_ahead">Road work ahead</string>
+    <string name="nav_road_closure_ahead">Road closure ahead</string>
+    <string name="nav_road_restriction_ahead">Traffic restriction ahead</string>
+    <string name="nav_photo_radar_ahead">Photo radar site ahead</string>
     <string name="settings_experiments">Experiments</string>
     <string name="settings_hub_places_sub">Source, map icons, place pages</string>
     <string name="settings_hub_appearance_sub">Theme, map style, units, language</string>
@@ -1738,6 +1746,10 @@
     <string name="settings_zoom_to_turn_floor_region">Region</string>
     <string name="settings_zoom_to_turn_floor_far">Far</string>
     <string name="settings_zoom_to_turn_floor_hint">How far out the map may zoom to keep the next turn on screen. Each step reaches about four times as far; the far ones trade street names for the stretch ahead.</string>
+    <string name="settings_max_detour">Hide places this far off the route</string>
+    <string name="settings_max_detour_off">Off</string>
+    <string name="settings_max_detour_hint">A search along your route (gas, food, a brand) leaves out places that would add more than this to the trip. It needs the detour time, so when that is not available the list stays whole.</string>
+    <string name="mapvm_none_within_detour">No \"%1$s\" within %2$d min of your route</string> <!-- format: %1$s is the search, %2$d is minutes -->
     <string name="settings_road_numbers">Road numbers first</string>
     <string name="settings_road_numbers_hint">A road with a route number goes by the number, not a name such as Dwight D. Eisenhower Highway. Under the arrow, on the car screen and in the directions of the next route.</string>
     <string name="settings_puck_shape">Navigation icon</string>
