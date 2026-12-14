@@ -764,8 +764,8 @@ off still works when its words are typed. Custom chips of the user's own are not
 (ROADMAP.md).
 
 A saved Home leads the row, or stands before the one "Categories" chip. A tap opens the routes
-to Home, as a typed "take me home" does, with no search page and no place card on the way. The
-chip shows only once a Home is saved, and it hides with the row.
+to Home, as a typed "take me home" does, with no search page and no place card on the way. With
+no Home saved, a tap says where to set one. The chip hides with the row.
 
 Each chip sends a fixed English query, which Google understands in any locale and the offline
 store expands. Only the label is translated. The fuel chip sends "Petrol station" in regions

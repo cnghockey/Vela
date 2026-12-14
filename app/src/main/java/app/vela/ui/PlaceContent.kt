@@ -258,11 +258,10 @@ object SearchActions {
     @Volatile var openNow: ((on: Boolean) -> Unit)? = null
 }
 
-/** The Home chip at the head of the map's category row: whether a Home is saved, and the action
- *  that opens the routes to it. Set by the view model; a holder, since MapScreen cannot take
- *  another argument (the method size limit). */
+/** The Home chip at the head of the map's category row: the action that opens the routes to
+ *  Home. Set by the view model; a holder, since MapScreen cannot take another argument (the
+ *  method size limit). */
 object HomeChip {
-    val saved = mutableStateOf(false)
     @Volatile var open: (() -> Unit)? = null
 }
 

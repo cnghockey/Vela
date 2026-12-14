@@ -4709,11 +4709,11 @@ private fun CategoryChips(onPick: (String) -> Unit, modifier: Modifier = Modifie
     }
 }
 
-/** The saved Home as a chip under the search bar, the routes to it in one tap (no search page,
- *  no place card). Nothing shows until a Home is saved. */
+/** Home as a chip under the search bar, the routes to it in one tap (no search page, no place
+ *  card). It shows before a Home is saved too, so it can be found: then a tap says where to set
+ *  one, as a typed "take me home" does. */
 @Composable
 private fun HomeShortcutChip(modifier: Modifier = Modifier) {
-    if (!app.vela.ui.HomeChip.saved.value) return
     ElevatedAssistChip(
         onClick = { app.vela.ui.HomeChip.open?.invoke() },
         modifier = Modifier.dpadHighlight(RoundedCornerShape(8.dp)).then(modifier),
