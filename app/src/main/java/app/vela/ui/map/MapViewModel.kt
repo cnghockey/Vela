@@ -2263,6 +2263,17 @@ class MapViewModel @Inject constructor(
         selectContactPlace(Place(id = sp.id, name = label, location = sp.location, address = sp.address))
     }
 
+    /** The map's Home chip: straight to the routes to Home, as a typed "take me home" goes. */
+    private fun routeHome() {
+        val home = _state.value.home ?: return
+        selectPlace(Place(id = home.id, name = appContext.getString(R.string.shortcut_home), location = home.location, address = home.address), lookup = false)
+        routeToSelected()
+    }
+    init {
+        app.vela.ui.HomeChip.open = ::routeHome
+        viewModelScope.launch { _state.map { it.home != null }.distinctUntilChanged().collect { app.vela.ui.HomeChip.saved.value = it } }
+    }
+
     fun clearShortcut(kind: ShortcutKind) {
         shortcutStore.set(kind, null)
         _state.update {
