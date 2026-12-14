@@ -1523,7 +1523,6 @@
     <string name="nav_turn_may_be_banned">Ce virage pourrait ne pas être autorisé. Vérifiez les panneaux de signalisation.</string>
     <string name="nav_turn_may_be_banned_short">pourrait ne pas être autorisé</string>
     <string name="nav_no_signal">Aucun signal</string>
-    <string name="place_on_the_way">Sur la route</string>
     <string name="map_parking_auto_saved">Place de parking enregistrée</string>
     <string name="list_show_on_map">Montrer sur la carte</string>
     <string name="list_hidden_on_map">Caché sur la carte</string>
@@ -1748,10 +1747,6 @@
     <string name="settings_quick_chips_reset">Rétablir les valeurs par défaut</string>
     <string name="cat_more">Plus</string>
     <string name="settings_project_site_button">Site web</string>
-    <string name="settings_toll_option">Proposer un itinéraire sans péage</string>
-    <string name="settings_toll_option_hint">Quand vous préparez un trajet, demande aussi le même trajet en évitant les péages. Si l\'itinéraire le plus rapide est différent, il est marqué Péages possibles et l\'itinéraire sans péage est listé à côté, chacun avec sa durée et sa distance. Une requête d\'itinéraire en plus par trajet.</string>
-    <string name="route_may_have_tolls">Péages possibles</string>
-    <string name="route_no_tolls">Sans péage</string>
     <string name="settings_turn_arrows">Flèches de direction sur l\'itinéraire</string>
     <string name="settings_turn_arrows_hint">De courtes flèches sur l\'itinéraire aux prochains virages pendant la conduite.</string>
     <string name="settings_route_bar_hide_empty">Masquer quand rien n\'est à venir</string>
@@ -1765,12 +1760,6 @@
     <string name="nav_limit_drop_card">Limitation à %1$d %2$s plus loin</string>
     <string name="nav_limit_drop_spoken_kmh">Plus loin, la vitesse est limitée à %1$d kilomètres-heure</string>
     <string name="nav_limit_drop_spoken_mph">Plus loin, la vitesse est limitée à %1$d miles par heure</string>
-    <string name="route_toll_about">Péage d\'environ %1$s</string>
-    <string name="route_toll_about_fee">Péage d\'environ %1$s + %2$s de frais</string>
-    <string name="route_toll_range">Péage d\'environ %1$s à %2$s</string>
-    <string name="route_toll_range_fee">Péage d\'environ %1$s à %2$s + %3$s de frais</string>
-    <string name="settings_toll_transponder">J\'ai un badge de télépéage</string>
-    <string name="settings_toll_transponder_hint">Sans badge, un péage affiché sur un itinéraire inclut les frais d\'un trajet facturé à votre plaque d\'immatriculation.</string>
     <string name="settings_toll_warning">Prévenir avant un itinéraire à péage</string>
     <string name="settings_toll_warning_hint">Sur un trajet avec péages, Démarrer demande d\'abord : les éviter pour ce trajet, ou continuer. Votre choix enregistré Éviter les péages ne change pas, et Android Auto démarre sans demander.</string>
     <string name="toll_warn_title">Cet itinéraire comporte des péages</string>
