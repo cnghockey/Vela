@@ -1843,10 +1843,14 @@
     <string name="settings_media_controls_hint">Au-dessus de la barre : ce que joue une app de musique, de vidéo ou de balados, comme dans les commandes multimédias du téléphone, avec lecture, pause, suivant et précédent, et un bouton de vitesse si l\'app l\'accepte. Android demande l\'accès aux notifications pour cela. Vela ne lit aucune notification.</string>
     <string name="settings_media_controls_no_access">Vela n\'a pas l\'accès aux notifications, alors les commandes ne peuvent pas s\'afficher. Activez Vela sur cette page. Si Android indique que le paramètre est restreint, ouvrez d\'abord les infos de l\'app Vela, touchez le menu et autorisez les paramètres restreints.</string>
     <string name="settings_media_controls_open_access">Ouvrir l\'accès aux notifications</string>
+    <string name="settings_media_jumps">Sauts de 30 secondes</string>
+    <string name="settings_media_jumps_hint">Les boutons à côté de lecture reculent et avancent de 30 secondes au lieu de la piste précédente et suivante, quand l\'application le permet.</string>
     <string name="media_open">Ouvrir le lecteur</string>
     <string name="media_play">Lecture</string>
     <string name="media_pause">Pause</string>
     <string name="media_previous">Piste précédente</string>
     <string name="media_next">Piste suivante</string>
     <string name="media_speed_desc">Vitesse de lecture %1$s</string>
+    <string name="media_back_30">Reculer de 30 secondes</string>
+    <string name="media_forward_30">Avancer de 30 secondes</string>
 </resources>
