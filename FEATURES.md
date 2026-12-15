@@ -236,7 +236,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
 - "Media controls during a drive" (off by default): above the bar, what a music, video or podcast
   app is playing, as in the phone's own media controls, with play, pause, previous and next, and
   a speed button when the app takes speed changes. A tap on the title opens the app. It needs
-  notification access, and Vela reads no notification.
+  notification access, and Vela reads no notification. "30-second jumps" puts 30 seconds back
+  and forward in the place of previous and next.
 - Drive options at the top of the step list, one row that opens on a tap and names what is set:
   avoid tolls, highways, ferries or cameras, which replans at once (for this drive, or saved with
   "Remember for next time"), the map look, satellite, traffic, the guidance volume, and a way into

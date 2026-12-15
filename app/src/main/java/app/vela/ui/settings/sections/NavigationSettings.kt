@@ -712,6 +712,14 @@ private fun MediaControlsRow() {
         },
         hint = stringResource(R.string.settings_media_controls_hint),
     )
+    if (app.vela.media.NowPlaying.on.value) {
+        ToggleRow(
+            label = stringResource(R.string.settings_media_jumps),
+            checked = app.vela.media.NowPlaying.jumps.value,
+            onCheckedChange = { app.vela.media.NowPlaying.setJumps(context, it) },
+            hint = stringResource(R.string.settings_media_jumps_hint),
+        )
+    }
     if (app.vela.media.NowPlaying.on.value && !access) {
         Hint(stringResource(R.string.settings_media_controls_no_access))
         androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

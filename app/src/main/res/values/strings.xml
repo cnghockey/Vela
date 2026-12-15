@@ -1699,6 +1699,8 @@
     <string name="settings_media_controls_hint">Above the bar: what a music, video or podcast app is playing, as in the phone\'s own media controls, with play, pause and skip, and a speed button when the app takes one. Android asks for notification access for this. Vela reads no notification.</string>
     <string name="settings_media_controls_no_access">Vela does not have notification access, so the controls cannot show. Turn on Vela on that page. If Android says the setting is restricted, open Vela\'s App info first, tap the menu and allow restricted settings.</string>
     <string name="settings_media_controls_open_access">Open notification access</string>
+    <string name="settings_media_jumps">30-second jumps</string>
+    <string name="settings_media_jumps_hint">The buttons beside play go 30 seconds back and forward in place of the previous and next track, when the app allows it.</string>
     <string name="media_open">Open the player</string>
     <string name="media_play">Play</string>
     <string name="media_pause">Pause</string>
@@ -1706,6 +1708,8 @@
     <string name="media_next">Next track</string>
     <string name="media_speed">%1$s×</string>
     <string name="media_speed_desc">Playback speed %1$s</string>
+    <string name="media_back_30">Back 30 seconds</string>
+    <string name="media_forward_30">Forward 30 seconds</string>
     <string name="toll_warn_title">This route has tolls</string>
     <string name="toll_warn_title_may">This route may have tolls</string>
     <string name="toll_warn_avoid">Avoid tolls this trip</string>

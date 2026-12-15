@@ -10859,7 +10859,13 @@ driving mode it is hidden with it.
   takes over from a paused one. Play or pause is always there. Previous, next and speed show only
   when the session's actions include `ACTION_SKIP_TO_PREVIOUS`, `ACTION_SKIP_TO_NEXT` and
   `ACTION_SET_PLAYBACK_SPEED`. Speed steps through `MediaControls.SPEEDS` (1, 1.25, 1.5, 1.75 and
-  2, then 1 again); a speed set in the player between two steps goes to the next one up. A tap
+  2, then 1 again); a speed set in the player between two steps goes to the next one up.
+  "30-second jumps" (pref `media_controls_jumps`, off, under the switch while it is on) puts 30
+  seconds back and forward (`MediaControls.JUMP_MS`) in the place of previous and next when the
+  session's actions include `ACTION_SEEK_TO`. A jump seeks from the reported position, moved on
+  by the time since at the reported speed while playing, and stays between 0 and the track's
+  duration when the session gives one (`MediaControls.jumpTarget`). Without `ACTION_SEEK_TO`, as
+  on a live stream, previous and next stay. A tap
   on the title sends the session's activity intent (from Android 14 with the sender's background
   start allowed), else the app's launcher intent. `MediaListener` reads no notification. With the
   switch off it asks Android to unbind it (`requestUnbind`), so Vela is not kept running for it,

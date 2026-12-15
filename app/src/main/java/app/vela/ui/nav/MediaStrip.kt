@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vela.R
+import app.vela.core.media.MediaControls
 import app.vela.media.NowPlaying
 import app.vela.ui.SheetPalette
 import app.vela.ui.dpadHighlight
@@ -48,7 +49,7 @@ import app.vela.ui.theme.isAppInAmoled
 /**
  * What another app is playing, above the drive's bar (SPEC 10.2, Drive chrome): the cover, the
  * title and the artist, which open the player, then speed, previous, play or pause and next, each
- * only when the player takes it. Shows while Settings > Navigation > "Media controls during a
+ * only when the player takes it, or 30 seconds back and forward in place of previous and next. Shows while Settings > Navigation > "Media controls during a
  * drive" is on and a player has a session ([NowPlaying]); it wears the bar's colors.
  */
 @Composable
@@ -101,13 +102,18 @@ internal fun MediaStrip() {
                     modifier = Modifier.dpadHighlight(CircleShape).semantics { contentDescription = desc },
                 ) { Text(label, color = look.ink, style = MaterialTheme.typography.labelLarge) }
             }
-            if (t.buttons.previous) MediaButton(Sym.SkipPrevious, stringResource(R.string.media_previous), NowPlaying::skipPrevious)
+            // "30-second jumps" takes the side buttons' place where the player takes a jump; a
+            // live stream takes none, and then previous and next stay.
+            val jumps = NowPlaying.jumps.value && t.buttons.seek
+            if (jumps) MediaButton(Sym.Replay30, stringResource(R.string.media_back_30)) { NowPlaying.jump(-MediaControls.JUMP_MS) }
+            else if (t.buttons.previous) MediaButton(Sym.SkipPrevious, stringResource(R.string.media_previous), NowPlaying::skipPrevious)
             MediaButton(
                 if (t.playing) Sym.Pause else Sym.PlayArrow,
                 stringResource(if (t.playing) R.string.media_pause else R.string.media_play),
                 NowPlaying::playPause,
             )
-            if (t.buttons.next) MediaButton(Sym.SkipNext, stringResource(R.string.media_next), NowPlaying::skipNext)
+            if (jumps) MediaButton(Sym.Forward30, stringResource(R.string.media_forward_30)) { NowPlaying.jump(MediaControls.JUMP_MS) }
+            else if (t.buttons.next) MediaButton(Sym.SkipNext, stringResource(R.string.media_next), NowPlaying::skipNext)
         }
     }
 }

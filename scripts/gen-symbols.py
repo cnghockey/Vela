@@ -14,7 +14,7 @@ SRC = os.path.join(ROOT, "app/src/main/java")
 OUT = os.path.join(SRC, "app/vela/ui/icons/Sym.kt")
 PATTERN = re.compile(r"(?:androidx\.compose\.material\.icons\.)?Icons\.(Default|Filled|Outlined|Rounded|AutoMirrored\.(?:Filled|Outlined))\.([A-Za-z0-9]+)")
 SYM_REF = re.compile(r"\bSym(?:Outlined)?\.([A-Z][A-Za-z0-9]+)")
-SPECIAL = {"Clear": "close", "BookmarkBorder": "bookmark", "StarBorder": "star", "UTurnLeft": "u_turn_left"}
+SPECIAL = {"Clear": "close", "BookmarkBorder": "bookmark", "StarBorder": "star", "UTurnLeft": "u_turn_left", "Forward30": "forward_30", "Replay30": "replay_30"}
 ALWAYS_OUTLINE = {"BookmarkBorder", "StarBorder"}
 
 def snake(n):

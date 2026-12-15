@@ -171,7 +171,9 @@ The strip follows the player that is playing, else the first paused one that nam
 starting a second app moves the strip to it. Play or pause is always there; previous, next and
 speed show only when the player says it takes them. Many music players take no speed change, and
 then the speed button is not shown. The speed button steps through 1, 1.25, 1.5, 1.75 and 2 times.
-A tap on the title opens the player.
+A tap on the title opens the player. "30-second jumps", under the switch, puts 30 seconds back and
+forward in the place of previous and next, for a podcast or a long video. It needs a player that
+takes a jump to a position; a live stream takes none, and then previous and next stay.
 
 The card sits inside the bar's measured box, so the drive buttons, the speed box and the camera
 treat it as part of the bar. With the switch off, the listener asks Android to unbind it, so Vela
