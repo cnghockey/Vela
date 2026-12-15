@@ -12,6 +12,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,10 @@ import kotlinx.coroutines.flow.StateFlow
 object NowPlaying {
     val on = mutableStateOf(false)
 
+    /** "30-second jumps": the side buttons go 30 seconds back and forward in place of the
+     *  previous and next track, where the player takes a jump. Off by default. */
+    val jumps = mutableStateOf(false)
+
     /** What the strip shows: null hides it. Set on the main thread. */
     data class Track(
         val title: String,
@@ -44,6 +49,7 @@ object NowPlaying {
     val track: StateFlow<Track?> = _track
 
     private const val KEY = "media_controls"
+    private const val KEY_JUMPS = "media_controls_jumps"
     private val main = Handler(Looper.getMainLooper())
     private var manager: MediaSessionManager? = null
     private var component: ComponentName? = null
@@ -60,7 +66,13 @@ object NowPlaying {
 
     fun init(context: Context) {
         on.value = prefs(context).getBoolean(KEY, false)
+        jumps.value = prefs(context).getBoolean(KEY_JUMPS, false)
         refresh(context)
+    }
+
+    fun setJumps(context: Context, value: Boolean) {
+        jumps.value = value
+        prefs(context).edit().putBoolean(KEY_JUMPS, value).apply()
     }
 
     fun set(context: Context, value: Boolean) {
@@ -102,6 +114,22 @@ object NowPlaying {
     fun skipNext() { current?.transportControls?.skipToNext() }
 
     fun skipPrevious() { current?.transportControls?.skipToPrevious() }
+
+    /** Jumps [deltaMs] from where the track is now, inside the track (`MediaControls.jumpTarget`). */
+    fun jump(deltaMs: Long) {
+        val c = current ?: return
+        val st = c.playbackState ?: return
+        val target = MediaControls.jumpTarget(
+            positionMs = st.position,
+            updatedAtMs = st.lastPositionUpdateTime,
+            nowMs = SystemClock.elapsedRealtime(),
+            speed = st.playbackSpeed,
+            playing = st.state == PlaybackState.STATE_PLAYING,
+            durationMs = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+            deltaMs = deltaMs,
+        ) ?: return
+        c.transportControls.seekTo(target)
+    }
 
     fun nextSpeed() {
         val c = current ?: return

@@ -13,12 +13,16 @@ object MediaControls {
      *  what is playing. */
     data class Session(val state: Int, val titled: Boolean)
 
-    /** The buttons beside the title. Play and pause is always there: every media session takes it. */
-    data class Buttons(val previous: Boolean, val next: Boolean, val speed: Boolean)
+    /** The buttons beside the title. Play and pause is always there: every media session takes it.
+     *  [seek]: the player takes a jump to a position, which the 30-second buttons need. */
+    data class Buttons(val previous: Boolean, val next: Boolean, val speed: Boolean, val seek: Boolean = false)
 
     /** The steps of the speed button, in order. A tap goes to the next one above the current
      *  speed, and from the last back to the first. */
     val SPEEDS = floatArrayOf(1f, 1.25f, 1.5f, 1.75f, 2f)
+
+    /** How far the 30-second buttons jump, back and forward, in milliseconds. */
+    const val JUMP_MS = 30_000L
 
     /**
      * The session the strip follows, by index, in the order Android lists them (the one it ranks
@@ -51,7 +55,29 @@ object MediaControls {
         previous = (actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L,
         next = (actions and PlaybackState.ACTION_SKIP_TO_NEXT) != 0L,
         speed = (actions and PlaybackState.ACTION_SET_PLAYBACK_SPEED) != 0L,
+        seek = (actions and PlaybackState.ACTION_SEEK_TO) != 0L,
     )
+
+    /**
+     * Where a jump of [deltaMs] lands, in milliseconds, or null when the player gives no position.
+     * The player reports [positionMs] as of [updatedAtMs] (the elapsed-realtime clock); while
+     * [playing] the track has moved on since by the time passed at [speed]. The jump is kept
+     * between 0 and [durationMs], when the player gives a duration (0 or less: none).
+     */
+    fun jumpTarget(
+        positionMs: Long,
+        updatedAtMs: Long,
+        nowMs: Long,
+        speed: Float,
+        playing: Boolean,
+        durationMs: Long,
+        deltaMs: Long,
+    ): Long? {
+        if (positionMs < 0) return null
+        val moved = if (playing && updatedAtMs > 0) ((nowMs - updatedAtMs).coerceAtLeast(0L) * speed).toLong() else 0L
+        val target = (positionMs + moved + deltaMs).coerceAtLeast(0L)
+        return if (durationMs > 0) target.coerceAtMost(durationMs) else target
+    }
 
     /** The speed after [current] on the speed button: the next step above it, or the first. A
      *  speed set in the player between two steps goes to the step above it. */

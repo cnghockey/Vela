@@ -719,7 +719,8 @@ Each says what a check would look at. Take one off the list when it has been see
   buttons. Check on a phone that the strip follows a video app and a music app, that a paused
   player stays and a starting one takes over, that the speed button shows only for a player that
   takes speed, that the title opens the player on Android 14 and later, and that the drive
-  buttons and the arrow move up with the strip.
+  buttons and the arrow move up with the strip. With "30-second jumps" on, check that each tap
+  moves 30 seconds in a video app and a podcast app, at normal and at a faster speed.
 - The timed-prompt pills (SPEC 10.2, `TimedPromptButton`): the shade across Dismiss or Switch.
   Seen on the heads-up card, a forced faster-route offer and a forced stop offer on an Android 14
   emulator, light and dark, with the missing-voice card staying until answered. Check on a phone
