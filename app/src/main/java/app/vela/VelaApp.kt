@@ -97,6 +97,10 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
             app.vela.core.config.VelaLinks.FLOCK_MANIFEST to BuildConfig.FLOCK_MANIFEST_URL,
             app.vela.core.config.VelaLinks.ROAD_FEATURES_MANIFEST to BuildConfig.ROAD_FEATURES_MANIFEST_URL,
             app.vela.core.config.VelaLinks.MAP_FONTS to BuildConfig.MAP_FONTS_URL,
+            // Phone build only: the update card reads this fork's releases, not upstream's.
+            app.vela.core.config.VelaLinks.API to "https://api.github.com/repos/cnghockey/Vela",
+            app.vela.core.config.VelaLinks.API_NIGHTLY to "https://api.github.com/repos/cnghockey/Vela",
+            app.vela.core.config.VelaLinks.API_CANARY to "https://api.github.com/repos/cnghockey/Vela",
         ).filterValues { it.isNotBlank() }
         // Device memory class first: the Coil cap and the eager-warm decisions read it.
         app.vela.ui.MemoryPressure.init(this)
