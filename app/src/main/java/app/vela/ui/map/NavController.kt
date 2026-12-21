@@ -257,6 +257,7 @@ internal class NavController(
                         refreshRouteFlock(nsRoute) // plate-camera card / voice alerts
                         refreshRouteBridges(nsRoute) // bridge openings in the Netherlands (NDW)
                         refreshRouteEvents(nsRoute) // Quebec work zones, closures and photo radar sites (MTMD)
+                        refreshRouteReports(nsRoute) // road reports from drivers (Nostr)
                     }
                 }
                 if (!ns.navigating) {
@@ -268,6 +269,7 @@ internal class NavController(
                     clearRouteFlock()
                     clearRouteBridges()
                     clearRouteEvents()
+                    clearRouteReports()
                     speeding.reset()
                     clearLimitDrops()
                     announcedDropPoints = emptyList()
@@ -290,7 +292,7 @@ internal class NavController(
                     if (ns.navigating && toStop != null) app.vela.ui.nav.NavLegFigures.Leg(toStop, ns.nav.remainingDistance, ns.nav.remainingDuration) else null
                 // Speak an approach warning for a camera coming up (issue #229). Cheap per tick:
                 // a scan of a short list; the projection was done once when the route landed.
-                if (ns.navigating) { maybeWarnCamera(ns); maybeWarnFlock(ns); maybeWarnSpeeding(); maybeWarnBridge(ns); maybeWarnLimitDrop(ns); maybeWarnRoadEvents(ns) }
+                if (ns.navigating) { maybeWarnCamera(ns); maybeWarnFlock(ns); maybeWarnSpeeding(); maybeWarnBridge(ns); maybeWarnLimitDrop(ns); maybeWarnRoadEvents(ns); maybeWarnRoadReports(ns); maybeAskRoadReport(ns) }
                 _state.update {
                     val route = if (ns.navigating && ns.route != null) ns.route else it.activeRoute
                     val was = it.activeRoute
@@ -417,6 +419,18 @@ internal class NavController(
                     val vs = _state.value
                     if (vs.replaying && !vs.demoDriving) return@collect
                     refreshRouteEvents(r)
+                }
+        }
+        // Road reports: on mid-drive asks the relays now, off clears the list and the card.
+        app.vela.ui.RoadReport.onVote = { still -> voteRoadReport(still) }
+        scope.launch {
+            androidx.compose.runtime.snapshotFlow { app.vela.ui.RoadReport.on.value }
+                .collect {
+                    val r = navSession.state.value.route ?: return@collect
+                    if (!navSession.state.value.navigating) return@collect
+                    val vs = _state.value
+                    if (vs.replaying && !vs.demoDriving) return@collect
+                    refreshRouteReports(r)
                 }
         }
     }
@@ -1955,6 +1969,145 @@ internal class NavController(
         app.vela.car.CarBridge.toast(msg)
     }
 
+    // Road reports from drivers on the CURRENT route (Nostr kinds 1315 and 1316, the format Roadstr
+    // and Roadbeacon share), ascending along-route meters; the ones announced and asked about.
+    // Keyed like the Quebec list so a same-course heal neither refetches nor re-arms them.
+    private var routeReportKey: String? = null
+    private var routeReports: List<app.vela.core.data.RoadReportAlerts.OnRoute> = emptyList()
+    private var reportsAnnounced: Set<String> = emptySet()
+    private var reportsAsked: Set<String> = emptySet()
+    private var routeReportJob: kotlinx.coroutines.Job? = null
+    // The driver's own public key, once a key exists: their own reports are never asked about.
+    @Volatile private var ownReportPub: String? = null
+    private var lastReportAtMs = 0L
+
+    private fun clearRouteReports() {
+        routeReportJob?.cancel()
+        routeReportKey = null; routeReports = emptyList(); reportsAnnounced = emptySet(); reportsAsked = emptySet()
+        app.vela.ui.RoadReport.ask.value = null
+    }
+
+    /** Ask the relays for the reports in the cells along the route, keep the ones on the line
+     *  that still show after their votes, and ask again every [REPORTS_REFRESH_MS]: a report can
+     *  appear while you drive. The relays see the cells, about 20 by 40 km each. */
+    private fun refreshRouteReports(route: app.vela.core.model.Route) {
+        if (!app.vela.ui.RoadReport.on.value) { clearRouteReports(); return }
+        val poly = route.polyline
+        if (poly.size < 2) { clearRouteReports(); return }
+        val f = poly.first(); val l = poly.last()
+        val key = String.format(
+            java.util.Locale.US, "%.4f,%.4f|%.4f,%.4f|%d",
+            f.lat, f.lng, l.lat, l.lng, (route.distanceMeters / 500).toInt(),
+        )
+        if (key == routeReportKey) return
+        clearRouteReports()
+        routeReportKey = key
+        routeReportJob = scope.launch {
+            val cells = withContext(Dispatchers.Default) { app.vela.core.data.RoadReports.routeCells(poly) }
+            while (routeReportKey == key) {
+                val onRoute = withContext(Dispatchers.IO) { loadRouteReports(poly, cells) }
+                if (routeReportKey != key) return@launch
+                routeReports = onRoute
+                diag.record("roadreports", "${onRoute.size} road report(s) on route", "nostr")
+                kotlinx.coroutines.delay(REPORTS_REFRESH_MS)
+            }
+        }
+    }
+
+    /** Blocking: the reports on [poly] that show now. Only those, and their votes, have their
+     *  signatures checked; a relay's other events are dropped unread. */
+    private fun loadRouteReports(poly: List<LatLng>, cells: List<String>): List<app.vela.core.data.RoadReportAlerts.OnRoute> {
+        if (ownReportPub == null) ownReportPub = app.vela.ui.RoadReportKey.existingPublic(appContext)
+        val now = System.currentTimeMillis() / 1000
+        val relays = app.vela.core.nostr.NostrRelays.DEFAULT
+        val raw = app.vela.core.nostr.NostrRelays.fetchTagged(
+            http, relays, app.vela.core.data.RoadReports.KIND_REPORT, "g", cells, now - app.vela.core.data.RoadReports.LOOKBACK_S,
+        )
+        val byId = raw.associateBy { it.id }
+        val onRoute = app.vela.core.data.RoadReportAlerts.onRoute(poly, raw.mapNotNull { app.vela.core.data.RoadReports.parseReport(it) })
+            .filter { o -> byId[o.report.id]?.let { app.vela.core.nostr.NostrEvent.verify(it) } == true }
+        if (onRoute.isEmpty()) return emptyList()
+        val votes = app.vela.core.nostr.NostrRelays.fetchTagged(
+            http, relays, app.vela.core.data.RoadReports.KIND_VOTE, "e", onRoute.map { it.report.id },
+        ).filter { app.vela.core.nostr.NostrEvent.verify(it) }.mapNotNull { app.vela.core.data.RoadReports.parseVote(it) }
+        android.util.Log.i("VelaRoadReports", "${raw.size} in cells, ${onRoute.size} on route, ${votes.size} votes")
+        return onRoute.filter { app.vela.core.data.RoadReports.visible(it.report, votes, now) }
+    }
+
+    /** Announce the next report on the route, once each, with how long ago it was made. */
+    private fun maybeWarnRoadReports(ns: app.vela.core.nav.NavSession.State) {
+        if (routeReports.isEmpty()) return
+        val i = app.vela.core.data.RoadReportAlerts.due(
+            routeReports, ns.nav.traveledM, (_state.value.mySpeed ?: 0f).toDouble(), reportsAnnounced,
+        ) ?: return
+        val r = routeReports[i].report
+        reportsAnnounced = reportsAnnounced + r.id
+        val msg = appContext.getString(
+            R.string.nav_road_report_ahead,
+            appContext.getString(app.vela.ui.RoadReport.label(r.type)),
+            app.vela.ui.RoadReport.age(appContext, System.currentTimeMillis() / 1000 - r.createdAt),
+        )
+        android.util.Log.i("VelaRoadReports", "alert ${r.type} ${i + 1} of ${routeReports.size}")
+        host.flashStatus(msg, 6000L)
+        alert(msg)
+        app.vela.car.CarBridge.toast(msg)
+    }
+
+    /** Once the car has passed a report, show "Still there?" for it. */
+    private fun maybeAskRoadReport(ns: app.vela.core.nav.NavSession.State) {
+        if (routeReports.isEmpty()) return
+        val i = app.vela.core.data.RoadReportAlerts.toAsk(routeReports, ns.nav.traveledM, reportsAsked, ownReportPub) ?: return
+        val r = routeReports[i].report
+        reportsAsked = reportsAsked + r.id
+        app.vela.ui.RoadReport.ask.value = app.vela.ui.RoadReport.Ask(r.id, r.type, System.currentTimeMillis() + ASK_SHOW_MS)
+    }
+
+    /** Send a report of [type] at the car's position. A second tap within [REPORT_GAP_MS] sends
+     *  nothing, so a double tap is one report. */
+    fun reportRoad(type: app.vela.core.data.RoadReportType) {
+        val s = _state.value
+        val here = s.myLocation
+        if (here == null || s.myLocationStale) {
+            host.flashStatus(appContext.getString(R.string.road_report_no_fix))
+            return
+        }
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastReportAtMs < REPORT_GAP_MS) return
+        lastReportAtMs = nowMs
+        val label = appContext.getString(app.vela.ui.RoadReport.label(type))
+        scope.launch {
+            val accepted = withContext(Dispatchers.IO) {
+                val createdAt = nowMs / 1000
+                val e = app.vela.core.nostr.NostrEvent.signed(
+                    app.vela.ui.RoadReportKey.secret(appContext), createdAt, app.vela.core.data.RoadReports.KIND_REPORT,
+                    app.vela.core.data.RoadReports.reportTags(type, here, createdAt), "",
+                ) ?: return@withContext 0
+                ownReportPub = e.pubkey
+                app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.DEFAULT, e)
+            }
+            android.util.Log.i("VelaRoadReports", "report $type accepted by $accepted relay(s)")
+            host.flashStatus(appContext.getString(if (accepted > 0) R.string.road_report_sent else R.string.road_report_failed, label))
+        }
+    }
+
+    /** Answer the "Still there?" card: [still] true sends a confirmation, false a denial. */
+    fun voteRoadReport(still: Boolean) {
+        val ask = app.vela.ui.RoadReport.ask.value ?: return
+        app.vela.ui.RoadReport.ask.value = null
+        scope.launch {
+            val accepted = withContext(Dispatchers.IO) {
+                val e = app.vela.core.nostr.NostrEvent.signed(
+                    app.vela.ui.RoadReportKey.secret(appContext), System.currentTimeMillis() / 1000,
+                    app.vela.core.data.RoadReports.KIND_VOTE, app.vela.core.data.RoadReports.voteTags(ask.reportId, still), "",
+                ) ?: return@withContext 0
+                ownReportPub = e.pubkey
+                app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.DEFAULT, e)
+            }
+            android.util.Log.i("VelaRoadReports", "vote still=$still accepted by $accepted relay(s)")
+            host.flashStatus(appContext.getString(if (accepted > 0) R.string.road_report_vote_sent else R.string.road_report_vote_failed))
+        }
+    }
+
     private fun refreshNavRouteControls(route: app.vela.core.model.Route, liveFetch: Boolean = true) {
         app.vela.car.CarBridge.liveCorridorAllowed = liveFetch
         val poly = route.polyline
@@ -2097,6 +2250,12 @@ private const val BRIDGE_REFRESH_MS = 5 * 60_000L
 
 /** How often the ministry's road event files are asked again on a drive in Quebec. */
 private const val EVENTS_REFRESH_MS = 10 * 60_000L
+// Road reports are asked for again this often: a police report lasts hours, not days.
+private const val REPORTS_REFRESH_MS = 5 * 60_000L
+// The "Still there?" card leaves after this long with no answer.
+private const val ASK_SHOW_MS = 15_000L
+// Taps on a report category closer than this send one report.
+private const val REPORT_GAP_MS = 5_000L
 
 /** A new route during a drive saves the map along it at most this often ([NavController.saveRouteStrip]). */
 private const val STRIP_GAP_MS = 60_000L

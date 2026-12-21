@@ -1155,6 +1155,7 @@ fun NavControls(
     // The media strip rides above the bar, inside the measured modifier: everything stacked
     // over the bar and the camera's framing keep clear of it too.
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RoadReportAskCard()
     MediaStrip()
     Card(
         Modifier

@@ -1436,6 +1436,46 @@
     <string name="nav_road_closure_ahead">Road closure ahead</string>
     <string name="nav_road_restriction_ahead">Traffic restriction ahead</string>
     <string name="nav_photo_radar_ahead">Photo radar site ahead</string>
+    <string name="settings_road_reports">Road reports from drivers</string>
+    <string name="settings_road_reports_hint">Announces police, crashes, works and other reports that drivers made on your route, and lets you report and answer Still there? Reports travel on Nostr in the format Roadstr and Roadbeacon share. To find them, the app asks public relays for the 20 km squares along your route, so the relays see those squares and your IP address. A report you send carries your exact position and a key this phone made for reports only.</string>
+    <string name="road_report_button">Report</string>
+    <string name="road_report_title">Report on the road</string>
+    <string name="nav_road_report_ahead">%1$s reported ahead, %2$s ago</string> <!-- format: %1$s is a report category, %2$s how long ago (road_report_minutes, hours or days) -->
+    <string name="road_report_no_fix">No GPS position yet: nothing sent</string>
+    <string name="road_report_sent">Reported: %1$s</string>
+    <string name="road_report_failed">%1$s not sent: no relay answered</string>
+    <string name="road_report_still_there_q">%1$s here. Still there?</string>
+    <string name="road_report_still_there">Still there</string>
+    <string name="road_report_gone">Gone</string>
+    <string name="road_report_vote_sent">Thanks, vote sent</string>
+    <string name="road_report_vote_failed">Vote not sent: no relay answered</string>
+    <string name="road_report_police">Police</string>
+    <string name="road_report_speed_camera">Speed camera</string>
+    <string name="road_report_traffic_jam">Traffic jam</string>
+    <string name="road_report_accident">Crash</string>
+    <string name="road_report_road_closure">Road closed</string>
+    <string name="road_report_construction">Road work</string>
+    <string name="road_report_hazard">Hazard</string>
+    <string name="road_report_road_condition">Bad road</string>
+    <string name="road_report_pothole">Pothole</string>
+    <string name="road_report_fog">Fog</string>
+    <string name="road_report_ice">Ice</string>
+    <string name="road_report_animal">Animal</string>
+    <string name="road_report_police_station">Police station</string>
+    <string name="road_report_surveillance_camera">Surveillance camera</string>
+    <string name="road_report_other">Other</string>
+    <plurals name="road_report_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="road_report_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="road_report_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="settings_experiments">Experiments</string>
     <string name="settings_hub_places_sub">Source, map icons, place pages</string>
     <string name="settings_hub_appearance_sub">Theme, map style, units, language</string>
