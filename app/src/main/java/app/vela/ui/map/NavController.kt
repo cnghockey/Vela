@@ -2123,7 +2123,7 @@ internal class NavController(
                 if (zap.zapped(appContext, reportId)) return@withContext null
                 val wallet = zap.connection(appContext) ?: return@withContext null
                 val prepared = app.vela.core.nostr.Zap.prepare(
-                    http, app.vela.core.nostr.NostrRelays.DEFAULT, app.vela.ui.RoadReportKey.secret(appContext),
+                    http, app.vela.core.nostr.NostrRelays.PROFILE, app.vela.ui.RoadReportKey.secret(appContext),
                     author, reportId, app.vela.core.data.RoadReports.KIND_REPORT, sats * 1000L, wallet,
                 )
                 val result = when (prepared) {

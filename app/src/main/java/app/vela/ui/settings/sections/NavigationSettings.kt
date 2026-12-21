@@ -42,6 +42,7 @@ import app.vela.ui.settings.SettingsGroup
 import app.vela.ui.settings.SettingsScaffold
 import app.vela.ui.settings.ToggleRow
 import app.vela.ui.dpadHighlight
+import app.vela.ui.dpadFieldEscape
 import app.vela.ui.map.NavFraming
 import app.vela.ui.dpadRowSibling
 import androidx.compose.foundation.shape.RoundedCornerShape as DpadShape
@@ -796,6 +797,78 @@ private fun RoadZapRows(vm: MapViewModel) {
             },
         ) {
             Text(stringResource(if (wallet != null) R.string.settings_road_zap_remove else R.string.settings_road_zap_paste))
+        }
+    }
+    GroupDivider()
+    RoadZapReceiveRows(vm)
+}
+
+/** Receiving zaps: the Lightning address published on the report key's profile. */
+@Composable
+private fun RoadZapReceiveRows(vm: MapViewModel) {
+    var status by remember { mutableStateOf<Int?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    val address = app.vela.ui.RoadZap.receive.value
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_road_receive), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.settings_road_receive_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (address == null) stringResource(R.string.settings_road_receive_unset) else stringResource(R.string.settings_road_receive_current, address),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        status?.let {
+            Text(
+                stringResource(it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.FilledTonalButton(
+                modifier = Modifier.dpadHighlight(CircleShape),
+                onClick = { editing = true },
+            ) { Text(stringResource(R.string.settings_road_receive_set)) }
+            if (address != null) {
+                androidx.compose.material3.FilledTonalButton(
+                    modifier = Modifier.dpadHighlight(CircleShape),
+                    onClick = {
+                        status = R.string.settings_road_receive_publishing
+                        vm.setRoadZapAddress(null) { status = it }
+                    },
+                ) { Text(stringResource(R.string.settings_road_receive_remove)) }
+            }
+        }
+    }
+    if (editing) {
+        var draft by remember { mutableStateOf(address.orEmpty()) }
+        app.vela.ui.VelaDialog(
+            onDismissRequest = { editing = false },
+            title = stringResource(R.string.settings_road_receive_title),
+            confirmText = stringResource(R.string.settings_road_receive_publish),
+            onConfirm = {
+                editing = false
+                status = R.string.settings_road_receive_publishing
+                vm.setRoadZapAddress(draft) { status = it }
+            },
+            dismissText = stringResource(R.string.list_cancel),
+            onDismiss = { editing = false },
+        ) {
+            androidx.compose.material3.OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.trim().take(120) },
+                singleLine = true,
+                label = { Text(stringResource(R.string.settings_road_receive_field)) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth().dpadHighlight().dpadFieldEscape(),
+            )
         }
     }
 }

@@ -29,6 +29,12 @@ object NostrRelays {
     /** The relays Roadbeacon asks by default, so reports from either app meet here. */
     val DEFAULT = listOf("wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://offchain.pub")
 
+    /** Where a driver's profile is published and looked up: [DEFAULT] and the one relay Roadstr
+     *  reads profiles from that [DEFAULT] lacks, so a zap from either app finds the address.
+     *  nostr.oxtr.dev answered "blocked" to a profile from a new key (2026-12-21); Roadstr asks
+     *  its other three profile relays at the same time, and those keep it. */
+    val PROFILE = DEFAULT + "wss://nostr.oxtr.dev"
+
     const val TIMEOUT_MS = 8_000L
 
     /** A filter carries at most this many tag values; longer lists are split over filters. */

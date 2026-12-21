@@ -55,6 +55,21 @@ object Zap {
         return (o["lud16"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    /** The content of the kind 0 profile a road-report key publishes: its Lightning address
+     *  [address] and nothing else, or an empty profile when [address] is null. */
+    fun profileContent(address: String?): String =
+        kotlinx.serialization.json.buildJsonObject { if (address != null) put("lud16", JsonPrimitive(address)) }.toString()
+
+    enum class AddressCheck { ZAPS, PAYMENTS, NONE }
+
+    /** Blocking: what the Lightning address [address] answers: zaps, plain payments, or nothing
+     *  usable. Moves no money. */
+    fun checkAddress(http: OkHttpClient, address: String): AddressCheck {
+        val url = payUrl(address) ?: return AddressCheck.NONE
+        val pay = getJson(web(http), url)?.let(::readPayInfo) ?: return AddressCheck.NONE
+        return if (pay.zaps) AddressCheck.ZAPS else AddressCheck.PAYMENTS
+    }
+
     /** What an LNURL-pay endpoint offers. [zaps] when it takes NIP-57 zap requests. */
     class PayInfo(val callback: HttpUrl, val minMsat: Long, val maxMsat: Long, val metadata: String, val zaps: Boolean)
 

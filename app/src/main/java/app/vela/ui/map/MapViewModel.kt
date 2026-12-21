@@ -8643,6 +8643,34 @@ class MapViewModel @Inject constructor(
         }
     }
 
+    /** Settings: publish [address] (null removes it) on the profile of the road-report key, so
+     *  other drivers can zap this driver's reports. An address that does not answer as a
+     *  Lightning address is not published. [done] gets the line to show. */
+    fun setRoadZapAddress(address: String?, done: (Int) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val a = address?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                if (a != null && app.vela.core.nostr.Zap.payUrl(a) == null) return@withContext R.string.settings_road_receive_bad
+                val check = a?.let { app.vela.core.nostr.Zap.checkAddress(http, it) }
+                if (check == app.vela.core.nostr.Zap.AddressCheck.NONE) return@withContext R.string.settings_road_receive_none
+                val profile = app.vela.core.nostr.NostrEvent.signed(
+                    app.vela.ui.RoadReportKey.secret(appContext), System.currentTimeMillis() / 1000, 0, emptyList(),
+                    app.vela.core.nostr.Zap.profileContent(a),
+                ) ?: return@withContext R.string.settings_road_receive_failed
+                val accepted = app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.PROFILE, profile)
+                android.util.Log.i("VelaRoadReports", "profile ${if (a == null) "cleared" else "published"}, accepted by $accepted relay(s)")
+                if (accepted == 0) return@withContext R.string.settings_road_receive_failed
+                app.vela.ui.RoadZap.setReceive(appContext, a)
+                when (check) {
+                    null -> R.string.settings_road_receive_removed
+                    app.vela.core.nostr.Zap.AddressCheck.ZAPS -> R.string.settings_road_receive_zaps
+                    else -> R.string.settings_road_receive_payments
+                }
+            }
+            done(res)
+        }
+    }
+
     /** The drive's speaker button: On, then Alerts only, then Off, then On again (issue 735). */
     fun toggleVoice() = when {
         !voice.muted -> setVoiceMode(muted = true, alertsOnly = true)

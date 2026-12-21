@@ -26,6 +26,17 @@ class ZapTest {
     }
 
     @Test
+    fun theProfileAReportKeyPublishes() {
+        assertEquals("""{"lud16":"me@example.com"}""", Zap.profileContent("me@example.com"))
+        assertEquals("{}", Zap.profileContent(null))
+        // What Vela publishes is what Vela (and Roadstr, which reads the same lud16 field) reads.
+        val published = NostrEvent.signed(secret, 1_700_000_000, 0, emptyList(), Zap.profileContent("me@example.com"))!!
+        assertTrue(NostrEvent.verify(published))
+        assertEquals("me@example.com", Zap.address(published))
+        assertNull(Zap.address(NostrEvent.signed(secret, 1_700_000_001, 0, emptyList(), Zap.profileContent(null))!!))
+    }
+
+    @Test
     fun theAddressComesFromAProfile() {
         fun profile(kind: Int, content: String) = NostrEvent.signed(secret, 1, kind, emptyList(), content)!!
         assertEquals("me@example.com", Zap.address(profile(0, """{"name":"x","lud16":"me@example.com"}""")))
