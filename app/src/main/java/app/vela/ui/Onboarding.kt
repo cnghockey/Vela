@@ -44,6 +44,11 @@ object Onboarding {
      *  once the model is present or the user has answered. */
     val showVoicePrompt = mutableStateOf(false)
 
+    /** True while the "Drive extras" page ([DriveExtrasPage]) is due over the map: once, on a phone
+     *  that was set up before the page existed. A new install answers it as the last page of the
+     *  welcome. */
+    val showDriveExtras = mutableStateOf(false)
+
     /** The one-time Android Auto card, which variant, while it is up (SPEC 10.6). Armed by
      *  `CarPromptCheck` through [armCarPrompt]. */
     val carPrompt = mutableStateOf<app.vela.car.CarState?>(null)
@@ -115,10 +120,12 @@ object Onboarding {
         val voicePromptDone = p.getBoolean("voice_prompt_done", false)
         showVoicePrompt.value = welcomeDone.value && !voicePromptDone && !VelaPiper.isReady(context)
 
+        showDriveExtras.value = welcomeDone.value && !p.getBoolean(DRIVE_EXTRAS_DONE, false)
+
         carPromptDone = p.getBoolean(CAR_PROMPT_DONE, false)
         // A launch that shows the welcome or arms any of these is never the Android Auto card's.
         promptThisLaunch = !welcomeDone.value || showDonatePrompt.value || showLocationPrompt.value ||
-            showVoicePrompt.value
+            showVoicePrompt.value || showDriveExtras.value
     }
 
     /** Whether the Android Auto card can still show this launch, before anything is read. */
@@ -139,6 +146,14 @@ object Onboarding {
     }
 
     private const val CAR_PROMPT_DONE = "car_prompt_done"
+    private const val DRIVE_EXTRAS_DONE = "drive_extras_done"
+
+    /** Mark the Drive extras page answered, or left with Back, so it never shows again. */
+    fun dismissDriveExtras(context: Context) {
+        showDriveExtras.value = false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(DRIVE_EXTRAS_DONE, true).apply()
+    }
 
     private fun hasLocation(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -183,7 +198,7 @@ object Onboarding {
     fun completeWelcome(context: Context) {
         welcomeDone.value = true
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        p.edit().putBoolean("welcome_done", true).apply()
+        p.edit().putBoolean("welcome_done", true).putBoolean(DRIVE_EXTRAS_DONE, true).apply()
         // First-run order: location → notifications → voice. Arm location here; each step's
         // dismissal arms the next. If a step is somehow already granted/answered, skip past it.
         if (!p.getBoolean("location_prompt_done", false) && !hasLocation(context)) {

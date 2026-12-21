@@ -1926,4 +1926,14 @@
     <string name="trip_shortcut_themed">Match themed icons</string>
     <string name="settings_theme_amoled_for_dark">AMOLED black for dark</string>
     <string name="settings_theme_amoled_for_dark_hint">When the app or the map turns dark on its own, with the system, at sunset or on a night drive, it goes true black instead of dark gray.</string>
+    <string name="drive_extras_title">Drive extras</string>
+    <string name="drive_extras_experimental">Experimental</string>
+    <string name="drive_extras_intro">These are new and can still have bugs. You can change them later in Settings &gt; Navigation.</string>
+    <string name="drive_extras_reports_body">Hear about police, crashes and works that other drivers reported on your route, and report what you see with the Report button.</string>
+    <string name="drive_extras_reports_switch">Use road reports</string>
+    <string name="drive_extras_reports_public">A report you send is public and carries your exact position. To find reports, Vela asks public relays for the 20 km squares along your route, so the relays see those squares and your IP address.</string>
+    <string name="drive_extras_media_body">Play, pause and skip from the drive screen. It works with any music, podcast or video app that has controls in the phone\'s notifications.</string>
+    <string name="drive_extras_media_switch">Show media controls</string>
+    <string name="drive_extras_media_access">One step left: Android asks you to give Vela notification access. Vela reads no notification. If Android says the setting is restricted, open Vela\'s App info, tap the menu and allow restricted settings.</string>
+    <string name="drive_extras_media_ready">Vela has notification access. The controls show on your next drive when something plays.</string>
 </resources>

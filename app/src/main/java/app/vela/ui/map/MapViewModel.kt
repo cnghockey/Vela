@@ -12362,7 +12362,7 @@ class MapViewModel @Inject constructor(
         val prefs = appContext.getSharedPreferences("vela_settings", android.content.Context.MODE_PRIVATE)
         if (prefs.getBoolean(ROUTING_OFFER_DONE, false)) { routingOfferChecked = true; return }
         val ob = app.vela.ui.Onboarding
-        if (!ob.welcomeDone.value || ob.showLocationPrompt.value || ob.showNotifPrompt.value || ob.showVoicePrompt.value || ob.showDonatePrompt.value) return
+        if (!ob.welcomeDone.value || ob.showLocationPrompt.value || ob.showNotifPrompt.value || ob.showVoicePrompt.value || ob.showDonatePrompt.value || ob.showDriveExtras.value) return
         if (ob.carPromptArmed || ob.keepUpdatingArmed) return // another one-time prompt had this launch
         val s = _state.value
         if (s.navigating || s.directionsOpen || s.selected != null || s.results.isNotEmpty() || s.offline) return

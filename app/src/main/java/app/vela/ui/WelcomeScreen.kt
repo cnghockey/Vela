@@ -63,8 +63,9 @@ import app.vela.R
 import app.vela.ui.rememberDpadFirstDevice
 import app.vela.ui.dpadHighlight
 
-/** First run: what Vela is, then the one choice that decides what leaves the phone. Nothing
- *  behind this screen is composed until both are done, so no request is made before the answer. */
+/** First run: what Vela is, then the one choice that decides what leaves the phone, then the drive
+ *  features still being tested ([DriveExtrasPage]). Nothing behind this screen is composed until all
+ *  are done, so no request is made before the answer. */
 @Composable
 fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -76,7 +77,9 @@ fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
     // Saved drives, on for a new install, with the old ones clearing themselves.
     var saveTrips by rememberSaveable { mutableStateOf(true) }
     var clearTrips by rememberSaveable { mutableStateOf(true) }
-    fun finish(useGoogle: Boolean) {
+    // Kept here, so Back from a later page still shows the answer given.
+    var useGoogle by rememberSaveable { mutableStateOf(true) }
+    fun finish() {
         GoogleFree.set(context, !useGoogle)
         FlockRouteAlert.set(context, avoidCameras)
         FlockNavAlert.setCard(context, warnCameras)
@@ -90,6 +93,8 @@ fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
         1 -> {
             androidx.activity.compose.BackHandler { step = 0 }
             GoogleChoice(
+                useGoogle = useGoogle,
+                onUseGoogle = { useGoogle = it },
                 avoidCameras = avoidCameras,
                 warnCameras = warnCameras,
                 onAvoidCameras = { avoidCameras = it },
@@ -98,13 +103,17 @@ fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
                 clearTrips = clearTrips,
                 onSaveTrips = { saveTrips = it },
                 onClearTrips = { clearTrips = it },
-                onContinue = ::finish,
+                onContinue = { step = 3 },
                 onCustomize = { step = 2 },
             )
         }
+        2 -> {
+            androidx.activity.compose.BackHandler { step = 1 }
+            GoogleUsesPage(vm, onBack = { step = 1 }, onDone = { step = 3 })
+        }
         else -> {
             androidx.activity.compose.BackHandler { step = 1 }
-            GoogleUsesPage(vm, onBack = { step = 1 }, onDone = { finish(useGoogle = true) })
+            DriveExtrasPage(onDone = ::finish)
         }
     }
 }
@@ -193,6 +202,8 @@ private fun WelcomeIntro(onNext: () -> Unit) {
  */
 @Composable
 private fun GoogleChoice(
+    useGoogle: Boolean,
+    onUseGoogle: (Boolean) -> Unit,
     avoidCameras: Boolean,
     warnCameras: Boolean,
     onAvoidCameras: (Boolean) -> Unit,
@@ -201,10 +212,9 @@ private fun GoogleChoice(
     clearTrips: Boolean,
     onSaveTrips: (Boolean) -> Unit,
     onClearTrips: (Boolean) -> Unit,
-    onContinue: (useGoogle: Boolean) -> Unit,
+    onContinue: () -> Unit,
     onCustomize: () -> Unit,
 ) {
-    var useGoogle by rememberSaveable { mutableStateOf(true) }
     val scroll = rememberScrollState()
     val minH = LocalConfiguration.current.screenHeightDp.dp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -238,7 +248,7 @@ private fun GoogleChoice(
                 title = stringResource(R.string.welcome_google_on_title),
                 gives = stringResource(R.string.welcome_google_on_gives),
                 sends = stringResource(R.string.welcome_google_on_sends),
-                onClick = { useGoogle = true },
+                onClick = { onUseGoogle(true) },
             )
             Spacer(Modifier.height(12.dp))
             ChoiceCard(
@@ -246,14 +256,14 @@ private fun GoogleChoice(
                 title = stringResource(R.string.welcome_google_off_title),
                 gives = stringResource(R.string.welcome_google_off_gives),
                 sends = stringResource(R.string.welcome_google_off_sends),
-                onClick = { useGoogle = false },
+                onClick = { onUseGoogle(false) },
             )
             Spacer(Modifier.height(20.dp)) // wider than between the two answers above: this is another question
             CameraChoices(avoidCameras, warnCameras, onAvoidCameras, onWarnCameras)
             Spacer(Modifier.height(12.dp))
             TripChoices(saveTrips, clearTrips, onSaveTrips, onClearTrips)
             Spacer(Modifier.height(24.dp))
-            WelcomeButton(stringResource(R.string.welcome_continue)) { onContinue(useGoogle) }
+            WelcomeButton(stringResource(R.string.welcome_continue), onGetStarted = onContinue)
             // Only with Google on: with it off there is nothing left to choose.
             if (useGoogle) {
                 Spacer(Modifier.height(4.dp))
@@ -330,9 +340,10 @@ private fun TripChoices(save: Boolean, clear: Boolean, onSave: (Boolean) -> Unit
     }
 }
 
-/** One switch line of [CameraChoices] and [TripChoices]: the whole line is the one focus stop. */
+/** One switch line of [CameraChoices], [TripChoices] and [DriveExtrasPage]: the whole line is the
+ *  one focus stop. */
 @Composable
-private fun CameraSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun CameraSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -420,7 +431,7 @@ private fun VelaMark(size: androidx.compose.ui.unit.Dp) {
  *  dialog buttons), so this is a directly `.focusable()` box with OK via `.onKeyEvent` and touch
  *  via `pointerInput`, styled like the filled Button it replaces. */
 @Composable
-private fun WelcomeButton(label: String, autoFocus: Boolean = true, onGetStarted: () -> Unit) {
+internal fun WelcomeButton(label: String, autoFocus: Boolean = true, onGetStarted: () -> Unit) {
     val fr = remember { FocusRequester() }
     val dpadFirst = rememberDpadFirstDevice()
     LaunchedEffect(dpadFirst) {

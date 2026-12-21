@@ -31,7 +31,7 @@ class SettingsBackupTest {
                 "map_init_crashes", "map_init_inflight", "popular_times_misses", "sim_location", "demo_drive",
                 "google_session_started", "browser_viewport", "google_limited_session",
                 "popular_blank_verdict", "popular_blank_checked_at", "popular_blank_session", "theme_sun_lat", "theme_sun_lng", "theme_sun_at", "location_prompt_done",
-                "notif_prompt_done", "asr_load_strikes_en", "asr_model_bad_en", "")) {
+                "notif_prompt_done", "drive_extras_done", "asr_load_strikes_en", "asr_model_bad_en", "")) {
             assertFalse(k, SettingsBackup.keep("vela_settings", k, places = true))
             assertFalse(k, SettingsBackup.keep("vela_onboarding", k, places = true))
         }
