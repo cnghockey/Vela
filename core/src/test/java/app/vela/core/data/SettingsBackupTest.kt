@@ -48,6 +48,17 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun theRoadZapWalletAndAddressStayOnThisPhone() {
+        // The wallet connection and the report key are not in the file, so on another phone these
+        // would name a wallet and a published address it does not have.
+        for (k in listOf("road_zap_wallet_label", "road_zap_receive_address", "road_zap_ledger")) {
+            assertFalse(k, SettingsBackup.keep("vela_settings", k, places = true))
+        }
+        // The amount is a choice.
+        assertTrue(SettingsBackup.keep("vela_settings", "road_zap_sats", places = false))
+    }
+
+    @Test
     fun placesFollowTheSwitch() {
         for ((file, k) in listOf("vela_shortcuts" to "home", "vela_saved_routes" to "routes", "vela_recents" to "q",
                 "vela_recent_places" to "p", "vela_settings" to "parking_lat", "vela_settings" to "parking_history", "vela_settings" to "start_view_loc")) {
