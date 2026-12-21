@@ -119,10 +119,20 @@ object RoadZap {
 
     val ready: Boolean get() = sats.value > 0 && wallet.value != null
 
+    /** The Lightning address published on the report key's profile, so other drivers can zap
+     *  this driver's reports; null when none is published. */
+    val receive = mutableStateOf<String?>(null)
+
     fun init(context: Context) {
         val p = prefs(context)
         sats.value = p.getInt(KEY_SATS, app.vela.core.data.RoadZaps.DEFAULT_SATS)
         wallet.value = p.getString(KEY_WALLET_LABEL, null)
+        receive.value = p.getString(KEY_RECEIVE, null)
+    }
+
+    fun setReceive(context: Context, address: String?) {
+        receive.value = address
+        prefs(context).edit().apply { if (address == null) remove(KEY_RECEIVE) else putString(KEY_RECEIVE, address) }.apply()
     }
 
     fun setSats(context: Context, value: Int) {
@@ -172,4 +182,5 @@ object RoadZap {
     private const val KEY_SATS = "road_zap_sats"
     private const val KEY_WALLET_LABEL = "road_zap_wallet_label"
     private const val KEY_LEDGER = "road_zap_ledger"
+    private const val KEY_RECEIVE = "road_zap_receive_address"
 }
