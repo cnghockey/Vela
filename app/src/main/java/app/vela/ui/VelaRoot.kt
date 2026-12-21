@@ -61,7 +61,12 @@ fun VelaRoot(vm: MapViewModel = hiltViewModel()) {
     // with it, or a key meant for the card's button would reach a map that is gone.
     val carLive by app.vela.car.CarBridge.liveState.collectAsStateWithLifecycle()
     val mapHeld = CarPhoneMap.held(carLive)
-    MapKeys.mapShowing = !showSettings && !mapHeld
+    // The Drive extras page covers the map once after an update. It waits for the setup prompts and
+    // for a drive to end.
+    val driveExtras = Onboarding.showDriveExtras.value && !showSettings && !mapHeld &&
+        !Onboarding.showLocationPrompt.value && !Onboarding.showNotifPrompt.value && !Onboarding.showVoicePrompt.value &&
+        !app.vela.ui.theme.AppTheme.navigating.value && !DrivingMode.on.value
+    MapKeys.mapShowing = !showSettings && !mapHeld && !driveExtras
     // For a recorded drive's `view:` note (MapViewModel).
     androidx.compose.runtime.SideEffect { app.vela.ui.AppVisibility.settingsOver.value = showSettings }
     // The map stops drawing under Settings (MapHidden) once no page on screen is the map's. While a
@@ -229,6 +234,9 @@ fun VelaRoot(vm: MapViewModel = hiltViewModel()) {
                     },
                     onUseExisting = { Onboarding.dismissVoicePrompt(context) },
                 )
+            } else if (driveExtras) {
+                androidx.activity.compose.BackHandler { Onboarding.dismissDriveExtras(context) }
+                DriveExtrasPage(onDone = { Onboarding.dismissDriveExtras(context) })
             } else if (Onboarding.showDonatePrompt.value) {
                 DonatePrompt(
                     onDonate = {

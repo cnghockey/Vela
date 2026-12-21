@@ -83,6 +83,9 @@ object NowPlaying {
         refresh(context)
     }
 
+    /** Whether the switch was ever set, on or off. */
+    fun chosen(context: Context): Boolean = prefs(context).contains(KEY)
+
     /** Whether the user gave Vela notification access (Android's settings, not Vela's). */
     fun hasAccess(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

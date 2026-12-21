@@ -1920,4 +1920,14 @@
     <string name="media_speed_desc">Vitesse de lecture %1$s</string>
     <string name="media_back_30">Reculer de 30 secondes</string>
     <string name="media_forward_30">Avancer de 30 secondes</string>
+    <string name="drive_extras_title">Options de conduite</string>
+    <string name="drive_extras_experimental">Expérimental</string>
+    <string name="drive_extras_intro">Ces fonctions sont nouvelles et peuvent encore avoir des défauts. Vous pouvez les changer plus tard dans Paramètres &gt; Navigation.</string>
+    <string name="drive_extras_reports_body">Soyez averti de la police, des accidents et des travaux que d\'autres conducteurs ont signalés sur votre trajet, et signalez ce que vous voyez avec le bouton Signaler.</string>
+    <string name="drive_extras_reports_switch">Utiliser les signalements</string>
+    <string name="drive_extras_reports_public">Un signalement que vous envoyez est public et contient votre position exacte. Pour trouver les signalements, Vela demande à des relais publics les carrés de 20 km le long du trajet : les relais voient ces carrés et votre adresse IP.</string>
+    <string name="drive_extras_media_body">Lecture, pause et piste suivante depuis l\'écran de conduite. Fonctionne avec toute app de musique, de balados ou de vidéo qui a des commandes dans les notifications du téléphone.</string>
+    <string name="drive_extras_media_switch">Afficher les commandes multimédias</string>
+    <string name="drive_extras_media_access">Dernière étape : Android vous demande de donner à Vela l\'accès aux notifications. Vela ne lit aucune notification. Si Android indique que le paramètre est restreint, ouvrez les infos de l\'app Vela, touchez le menu et autorisez les paramètres restreints.</string>
+    <string name="drive_extras_media_ready">Vela a l\'accès aux notifications. Les commandes s\'affichent à votre prochain trajet, quand quelque chose joue.</string>
 </resources>
