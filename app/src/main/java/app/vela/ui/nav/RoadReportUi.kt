@@ -124,7 +124,9 @@ internal fun RoadReportAskCard() {
                 ) {
                     Icon(Sym.Check, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.road_report_still_there))
+                    // With zaps set up, the button says what the tap sends.
+                    if (app.vela.ui.RoadZap.ready) Text(stringResource(R.string.road_report_still_there_zap, app.vela.ui.RoadZap.sats.value), maxLines = 2)
+                    else Text(stringResource(R.string.road_report_still_there))
                 }
                 OutlinedButton(
                     onClick = { RoadReport.onVote?.invoke(false) },

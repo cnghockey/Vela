@@ -55,6 +55,15 @@ object NostrRelays {
             }
         }
 
+    /** A filter for [kind] events by [authors], optionally with one [tag] whose value is one of
+     *  [values]. */
+    fun authorsFilter(kind: Int, authors: List<String>, tag: String? = null, values: List<String> = emptyList()): JsonObject =
+        buildJsonObject {
+            put("kinds", JsonArray(listOf(JsonPrimitive(kind))))
+            put("authors", JsonArray(authors.map { JsonPrimitive(it) }))
+            if (tag != null) put("#$tag", JsonArray(values.map { JsonPrimitive(it) }))
+        }
+
     /** The REQ message for [filters] under [subId]. */
     fun req(subId: String, filters: List<JsonObject>): String =
         JsonArray(listOf(JsonPrimitive("REQ"), JsonPrimitive(subId)) + filters).toString()
@@ -153,6 +162,60 @@ object NostrRelays {
         done.await(timeoutMs, TimeUnit.MILLISECONDS)
         sockets.forEach { it.cancel() }
         return accepted.get()
+    }
+
+    /** What [exchange] saw: the first answer it took, how many relays it sent the event to, and
+     *  how many of those said OK, or said no. */
+    class Exchange<T>(val answer: T?, val sent: Int, val accepted: Int, val refused: Int)
+
+    /**
+     * Sends [event] and waits for the event that answers it, the way Nostr Wallet Connect works:
+     * on each relay, subscribe with [filter] first, send [event] only once the relay has sent
+     * its stored events (EOSE), so the answer cannot arrive before the subscription. A relay that
+     * never sends EOSE is never sent the event. Ends at the first event [accept] takes, when every
+     * relay has failed or said no, or at [timeoutMs].
+     */
+    fun <T : Any> exchange(
+        http: OkHttpClient, relays: List<String>, filter: JsonObject, event: NostrEvent, timeoutMs: Long, accept: (NostrEvent) -> T?,
+    ): Exchange<T> {
+        if (relays.isEmpty()) return Exchange(null, 0, 0, 0)
+        val answer = java.util.concurrent.atomic.AtomicReference<T?>(null)
+        val sent = AtomicInteger(0)
+        val accepted = AtomicInteger(0)
+        val refused = AtomicInteger(0)
+        val alive = AtomicInteger(relays.size)
+        val done = CountDownLatch(1)
+        val subId = "vela" + Integer.toHexString((System.nanoTime() and 0xffffff).toInt())
+        val message = JsonArray(listOf(JsonPrimitive("EVENT"), event.toJson())).toString()
+        val sockets = relays.map { url ->
+            val sentHere = AtomicBoolean(false)
+            val gone = AtomicBoolean(false)
+            fun lost() { if (gone.compareAndSet(false, true) && alive.decrementAndGet() == 0) done.countDown() }
+            open(http, url, object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(req(subId, listOf(filter))) }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    when (val m = parse(text)) {
+                        is Message.EndOfStored -> if (m.subId == subId && sentHere.compareAndSet(false, true)) {
+                            if (webSocket.send(message)) sent.incrementAndGet()
+                        }
+                        is Message.Event -> if (m.subId == subId) {
+                            val a = accept(m.event)
+                            if (a != null && answer.compareAndSet(null, a)) done.countDown()
+                        }
+                        is Message.Ok -> if (m.eventId == event.id) {
+                            if (m.accepted) accepted.incrementAndGet() else { refused.incrementAndGet(); lost() }
+                        }
+                        is Message.Closed -> if (m.subId == subId) lost()
+                        null -> {}
+                    }
+                }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost() }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost() }
+            })
+        }
+        done.await(timeoutMs, TimeUnit.MILLISECONDS)
+        sockets.forEach { it.cancel() }
+        return Exchange(answer.get(), sent.get(), accepted.get(), refused.get())
     }
 
     private fun open(http: OkHttpClient, url: String, listener: WebSocketListener): WebSocket =

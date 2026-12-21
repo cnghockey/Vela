@@ -186,6 +186,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.BridgeAlert.init(this) // bridge openings on the route in the Netherlands, on by default
         app.vela.ui.RoadEventAlert.init(this) // Quebec work zones and closures (on) and photo radar sites (off)
         app.vela.ui.RoadReport.init(this) // road reports from drivers on Nostr, on in this build
+        app.vela.ui.RoadZap.init(this) // zaps for confirmed road reports, off until a wallet is connected
         app.vela.ui.MaxDetour.init(this) // places more than 15 minutes off the route are hidden from a search along it
         app.vela.ui.TollOption.init(this) // a no-toll route beside the others when the fastest may have tolls, on by default
         app.vela.ui.TollTransponder.init(this) // a toll shown on a route leaves out the no-transponder fee, off by default

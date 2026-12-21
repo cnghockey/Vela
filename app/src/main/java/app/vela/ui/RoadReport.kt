@@ -104,3 +104,72 @@ object RoadReportKey {
         runCatching { file(context).takeIf { it.exists() }?.readText()?.trim()?.let(Hex::decode) }.getOrNull()
             ?.takeIf { Schnorr.validSecret(it) }
 }
+
+/**
+ * Zaps for road reports: a tap on Still there sends [sats] to the driver who made the report,
+ * paid by the wallet connection pasted in the settings (Nostr Wallet Connect). Nothing is sent
+ * while no wallet is connected or [sats] is 0. The connection string can spend from the wallet
+ * up to the budget the wallet gave it: it is kept in the app's no-backup folder and never logged.
+ */
+object RoadZap {
+    val sats = mutableStateOf(app.vela.core.data.RoadZaps.DEFAULT_SATS)
+
+    /** The connected wallet's first relay, shown in the settings; null when none is connected. */
+    val wallet = mutableStateOf<String?>(null)
+
+    val ready: Boolean get() = sats.value > 0 && wallet.value != null
+
+    fun init(context: Context) {
+        val p = prefs(context)
+        sats.value = p.getInt(KEY_SATS, app.vela.core.data.RoadZaps.DEFAULT_SATS)
+        wallet.value = p.getString(KEY_WALLET_LABEL, null)
+    }
+
+    fun setSats(context: Context, value: Int) {
+        sats.value = value
+        prefs(context).edit().putInt(KEY_SATS, value).apply()
+    }
+
+    /** Blocking: keep [uri] as the wallet connection. False when it is not a valid one. */
+    fun connect(context: Context, uri: String): Boolean {
+        val conn = app.vela.core.nostr.WalletConnect.parse(uri) ?: return false
+        file(context).writeText(uri.trim())
+        val label = conn.relays.first().removePrefix("wss://").removePrefix("WSS://").substringBefore('/')
+        prefs(context).edit().putString(KEY_WALLET_LABEL, label).apply()
+        wallet.value = label
+        return true
+    }
+
+    fun disconnect(context: Context) {
+        file(context).delete()
+        prefs(context).edit().remove(KEY_WALLET_LABEL).apply()
+        wallet.value = null
+    }
+
+    /** Blocking: the kept wallet connection, or null. */
+    fun connection(context: Context): app.vela.core.nostr.WalletConnect.Connection? =
+        runCatching { file(context).takeIf { it.exists() }?.readText() }.getOrNull()?.let(app.vela.core.nostr.WalletConnect::parse)
+
+    /** True when [reportId] was zapped already: the ledger, read only. */
+    fun zapped(context: Context, reportId: String): Boolean =
+        reportId in app.vela.core.data.RoadZaps.Ledger.decode(prefs(context).getString(KEY_LEDGER, null)).ids
+
+    /** Claim a zap of [reportId] for today. OK is saved before it returns, so the payment that
+     *  follows can never be made twice. */
+    @Synchronized
+    fun claim(context: Context, reportId: String): app.vela.core.data.RoadZaps.Claim {
+        val p = prefs(context)
+        val today = java.time.LocalDate.now().toEpochDay()
+        val (claim, ledger) = app.vela.core.data.RoadZaps.claim(
+            app.vela.core.data.RoadZaps.Ledger.decode(p.getString(KEY_LEDGER, null)), reportId, today,
+        )
+        if (claim == app.vela.core.data.RoadZaps.Claim.OK) p.edit().putString(KEY_LEDGER, ledger.encode()).commit()
+        return claim
+    }
+
+    private fun file(c: Context) = File(c.noBackupFilesDir, "road_zap_wallet")
+    private fun prefs(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
+    private const val KEY_SATS = "road_zap_sats"
+    private const val KEY_WALLET_LABEL = "road_zap_wallet_label"
+    private const val KEY_LEDGER = "road_zap_ledger"
+}

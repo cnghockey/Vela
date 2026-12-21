@@ -114,6 +114,16 @@ object Schnorr {
         return bytes32(affine(mul(G, d))!!.x)
     }
 
+    /** The unhashed 32-byte x coordinate of [secret] times the point of the x-only key [pub]:
+     *  the shared secret NIP-04 and NIP-44 start from. Null when either key is not valid. */
+    fun sharedX(secret: ByteArray, pub: ByteArray): ByteArray? {
+        if (secret.size != 32 || pub.size != 32) return null
+        val d = int(secret)
+        if (d.signum() == 0 || d >= N) return null
+        val pp = liftX(int(pub)) ?: return null
+        return affine(mul(pp, d))?.let { bytes32(it.x) }
+    }
+
     /** True when [secret] is a usable key: 32 bytes, not zero, below the group order. */
     fun validSecret(secret: ByteArray): Boolean = publicKey(secret) != null
 
