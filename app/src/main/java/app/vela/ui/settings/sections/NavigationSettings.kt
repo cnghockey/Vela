@@ -666,6 +666,12 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
                 onCheckedChange = { app.vela.ui.RoadEventAlert.setRadar(context, it) },
                 hint = stringResource(R.string.settings_photo_radar_hint),
             )
+            ToggleRow(
+                label = stringResource(R.string.settings_road_reports),
+                checked = app.vela.ui.RoadReport.on.value,
+                onCheckedChange = { app.vela.ui.RoadReport.set(context, it) },
+                hint = stringResource(R.string.settings_road_reports_hint),
+            )
         }
         Spacer(Modifier.height(8.dp))
         LiveRechecksGroup(vm)

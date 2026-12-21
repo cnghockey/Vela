@@ -8989,6 +8989,9 @@ class MapViewModel @Inject constructor(
         navSession.setPaused(!s.navPaused)
     }
 
+    /** The drive's Report button: a road report of [type] at the car's position, on Nostr. */
+    fun reportRoad(type: app.vela.core.data.RoadReportType) = nav.reportRoad(type)
+
     /** The drive's speaker button: On, then Alerts only, then Off, then On again (issue 735). */
     fun toggleVoice() = when {
         !voice.muted -> setVoiceMode(muted = true, alertsOnly = true)

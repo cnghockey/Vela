@@ -1564,6 +1564,8 @@ fun MapScreen(
                     .popIn()
                     .onGloballyPositioned { navFabTopPx.intValue = it.boundsInWindow().top.toInt() },
             ) {
+                // Report what is on the road (police, a crash, works...), on Nostr: top of the stack.
+                if (app.vela.ui.RoadReport.on.value) app.vela.ui.nav.RoadReportButton(onPick = vm::reportRoad)
                 // Whole-route overview (Google's fly-over): camera only, the drive keeps
                 // navigating; Re-center (above, it appears the moment this detaches the
                 // camera) glides straight back into the follow.
