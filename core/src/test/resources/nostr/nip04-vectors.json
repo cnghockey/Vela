@@ -1,0 +1,38 @@
+{
+  "source": "nostr-tools 2.26.1 + node crypto, generated for Vela",
+  "nip04": [
+    {
+      "sec1": "0000000000000000000000000000000000000000000000000000000000000001",
+      "pub1": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "sec2": "0000000000000000000000000000000000000000000000000000000000000002",
+      "pub2": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "shared_x": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "iv": "000102030405060708090a0b0c0d0e0f",
+      "plaintext": "a",
+      "payload": "3KVabfAqK7spi3IRVs9XFQ==?iv=AAECAwQFBgcICQoLDA0ODw==",
+      "payload_by_nostr_tools": "jJrSRAr6BzuXSjSPI+3+EA==?iv=XHoiaeVmc2TVflTs+4bqjQ=="
+    },
+    {
+      "sec1": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "pub1": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "sec2": "c15d739894c81a2fcfd3a2df85a0d2c0dbc47a280d092799f144d73d7ae78add",
+      "pub2": "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+      "shared_x": "cfbb00ea4b4fba36a59396a766fc61cb684b191f9a9573dc36bee1ef4bda3cc1",
+      "iv": "ffeeddccbbaa99887766554433221100",
+      "plaintext": "{\"method\":\"pay_invoice\",\"params\":{\"invoice\":\"lnbc210n1test\"}}",
+      "payload": "+SxMvJnlvFXb3ZsG2zr9EHuujrr9PdPVYCLPGSIV5T5iWhJXm+WKRb3xoq6N5B6BNS1PofmOsKdcyEbHlUMqqA==?iv=/+7dzLuqmYh3ZlVEMyIRAA==",
+      "payload_by_nostr_tools": "vsoNMYeo+OphFGEHYkHqq7szabQM3lsIO+gfTKGnC4btzRgY7kmmuRLztgKkOr830vQoAl36YdRUBM1ibJCMkg==?iv=AwOJViicvU9Moq0ksm4Gng=="
+    },
+    {
+      "sec1": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "pub1": "555a14d855d2bb43117e50a9783bdc573c23a3e6999029ddae7347490dbed3b2",
+      "sec2": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "pub2": "5a33a413f5242bb4de90aff00693457793c36411d3563b1d402c76700618746d",
+      "shared_x": "ca9ad3a1371a676266460f270ea9874eb834c05555c60e3e2ba57d7f3d24220f",
+      "iv": "00000000000000000000000000000000",
+      "plaintext": "Ça roule? 16 bytes!!",
+      "payload": "O7kBVjcOQPfbpyi3DpzwNnmbLB9crQA/kT1snKHCDWk=?iv=AAAAAAAAAAAAAAAAAAAAAA==",
+      "payload_by_nostr_tools": "cHZAeppizIUQHjlEbbge0eNkv39uEjS/PXuncmqgnTs=?iv=vsheaoI0wK4Zfh9kcEgGrA=="
+    }
+  ]
+}

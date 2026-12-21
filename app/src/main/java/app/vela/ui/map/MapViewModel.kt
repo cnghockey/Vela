@@ -8992,6 +8992,24 @@ class MapViewModel @Inject constructor(
     /** The drive's Report button: a road report of [type] at the car's position, on Nostr. */
     fun reportRoad(type: app.vela.core.data.RoadReportType) = nav.reportRoad(type)
 
+    /** Settings: keep [uri] as the road-zap wallet and ask the wallet's relays whether it can
+     *  pay. [done] gets the line to show. Moves no money. */
+    fun connectRoadZapWallet(uri: String, done: (Int) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                if (!app.vela.ui.RoadZap.connect(appContext, uri)) return@withContext R.string.settings_road_zap_bad
+                val conn = app.vela.ui.RoadZap.connection(appContext) ?: return@withContext R.string.settings_road_zap_bad
+                val info = app.vela.core.nostr.WalletConnect.info(http, conn)
+                when {
+                    info == null -> R.string.settings_road_zap_silent
+                    !info.canPay -> R.string.settings_road_zap_cannot.also { app.vela.ui.RoadZap.disconnect(appContext) }
+                    else -> R.string.settings_road_zap_ready
+                }
+            }
+            done(res)
+        }
+    }
+
     /** The drive's speaker button: On, then Alerts only, then Off, then On again (issue 735). */
     fun toggleVoice() = when {
         !voice.muted -> setVoiceMode(muted = true, alertsOnly = true)

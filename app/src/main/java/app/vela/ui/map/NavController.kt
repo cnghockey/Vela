@@ -2106,6 +2106,44 @@ internal class NavController(
             android.util.Log.i("VelaRoadReports", "vote still=$still accepted by $accepted relay(s)")
             host.flashStatus(appContext.getString(if (accepted > 0) R.string.road_report_vote_sent else R.string.road_report_vote_failed))
         }
+        if (still) zapRoadReport(ask.reportId)
+    }
+
+    /** Zap the report the driver just confirmed, when zaps are set up ([app.vela.ui.RoadZap]).
+     *  The invoice is fetched and checked first, then the zap is claimed in the ledger, then the
+     *  wallet pays: a report is never paid twice, and a driver with no Lightning address costs
+     *  no daily zap. */
+    private fun zapRoadReport(reportId: String) {
+        val zap = app.vela.ui.RoadZap
+        if (!zap.ready) return
+        val author = routeReports.firstOrNull { it.report.id == reportId }?.report?.pubkey ?: return
+        val sats = zap.sats.value
+        scope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                if (zap.zapped(appContext, reportId)) return@withContext null
+                val wallet = zap.connection(appContext) ?: return@withContext null
+                val prepared = app.vela.core.nostr.Zap.prepare(
+                    http, app.vela.core.nostr.NostrRelays.DEFAULT, app.vela.ui.RoadReportKey.secret(appContext),
+                    author, reportId, app.vela.core.data.RoadReports.KIND_REPORT, sats * 1000L, wallet,
+                )
+                val result = when (prepared) {
+                    is app.vela.core.nostr.Zap.Prepared.Stopped -> prepared.result
+                    is app.vela.core.nostr.Zap.Prepared.Ready -> when (zap.claim(appContext, reportId)) {
+                        app.vela.core.data.RoadZaps.Claim.ALREADY -> return@withContext null
+                        app.vela.core.data.RoadZaps.Claim.LIMIT -> return@withContext appContext.getString(R.string.road_zap_limit, app.vela.core.data.RoadZaps.MAX_PER_DAY)
+                        app.vela.core.data.RoadZaps.Claim.OK -> app.vela.core.nostr.Zap.pay(http, wallet, prepared)
+                    }
+                }
+                android.util.Log.i("VelaRoadReports", "zap $sats sats: $result")
+                when (result) {
+                    is app.vela.core.nostr.Zap.Result.Paid -> appContext.getString(R.string.road_zap_sent, sats)
+                    app.vela.core.nostr.Zap.Result.NoAddress -> appContext.getString(R.string.road_zap_no_address)
+                    is app.vela.core.nostr.Zap.Result.Failed -> appContext.getString(R.string.road_zap_failed)
+                    app.vela.core.nostr.Zap.Result.NoAnswer -> appContext.getString(R.string.road_zap_no_answer)
+                }
+            } ?: return@launch
+            host.flashStatus(msg)
+        }
     }
 
     private fun refreshNavRouteControls(route: app.vela.core.model.Route, liveFetch: Boolean = true) {

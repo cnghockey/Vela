@@ -672,6 +672,10 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
                 onCheckedChange = { app.vela.ui.RoadReport.set(context, it) },
                 hint = stringResource(R.string.settings_road_reports_hint),
             )
+            if (app.vela.ui.RoadReport.on.value) {
+                GroupDivider()
+                RoadZapRows(vm)
+            }
         }
         Spacer(Modifier.height(8.dp))
         LiveRechecksGroup(vm)
@@ -733,6 +737,65 @@ private fun MediaControlsRow() {
                 modifier = Modifier.dpadHighlight(androidx.compose.material3.ButtonDefaults.filledTonalShape),
                 onClick = { openAccess() },
             ) { Text(stringResource(R.string.settings_media_controls_open_access)) }
+        }
+    }
+}
+
+/** Road-report zaps: what a tap on Still there sends, and the wallet that pays it. */
+@Composable
+private fun RoadZapRows(vm: MapViewModel) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var status by remember { mutableStateOf<Int?>(null) }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_road_zap), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.settings_road_zap_hint, app.vela.core.data.RoadZaps.MAX_PER_DAY),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+    (listOf(0) + app.vela.core.data.RoadZaps.AMOUNTS).forEach { n ->
+        SelectableRow(
+            label = if (n == 0) stringResource(R.string.settings_road_zap_off) else stringResource(R.string.settings_road_zap_sats, n),
+            selected = app.vela.ui.RoadZap.sats.value == n,
+            onClick = { app.vela.ui.RoadZap.setSats(context, n) },
+        )
+    }
+    val wallet = app.vela.ui.RoadZap.wallet.value
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            if (wallet == null) stringResource(R.string.settings_road_zap_no_wallet) else stringResource(R.string.settings_road_zap_wallet, wallet),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        status?.let {
+            Text(
+                stringResource(it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.FilledTonalButton(
+            modifier = Modifier.dpadHighlight(CircleShape),
+            onClick = {
+                if (wallet != null) {
+                    app.vela.ui.RoadZap.disconnect(context)
+                    status = null
+                } else {
+                    val text = clipboard.getText()?.text.orEmpty()
+                    status = R.string.settings_road_zap_checking
+                    vm.connectRoadZapWallet(text) { res ->
+                        status = res
+                        // The string can spend from the wallet: once kept, it leaves the clipboard.
+                        if (app.vela.ui.RoadZap.wallet.value != null) clipboard.setText(androidx.compose.ui.text.AnnotatedString(""))
+                    }
+                }
+            },
+        ) {
+            Text(stringResource(if (wallet != null) R.string.settings_road_zap_remove else R.string.settings_road_zap_paste))
         }
     }
 }
