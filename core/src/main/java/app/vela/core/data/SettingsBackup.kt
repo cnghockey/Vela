@@ -71,6 +71,9 @@ object SettingsBackup {
         // the Keep Vela updating notice and the update handed to the installer: the setting they
         // point to is the phone's own
         "keep_updating_done", "keep_updating_shown_ms", "update_handed_off_code",
+        // road zaps: the wallet connection and the report key stay on the phone, so the label, the
+        // published address and the ledger of zaps already sent are this phone's too
+        "road_zap_wallet_label", "road_zap_receive_address", "road_zap_ledger",
         // where this phone keeps its downloads: set alone it moves where they are looked for, not the files
         "offline_storage",
     )
