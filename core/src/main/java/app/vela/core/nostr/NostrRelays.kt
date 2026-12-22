@@ -107,8 +107,9 @@ object NostrRelays {
      * Every event [filters] match on any of [relays], each once. A relay is done at its EOSE, its
      * CLOSED, a failure, or the timeout. Unsigned or badly signed events are NOT dropped here:
      * the caller checks the ones it uses ([NostrEvent.verify]), which costs less than checking all.
+     * [answered] counts the relays that reached their EOSE.
      */
-    fun fetch(http: OkHttpClient, relays: List<String>, filters: List<JsonObject>, timeoutMs: Long = TIMEOUT_MS): List<NostrEvent> {
+    fun fetch(http: OkHttpClient, relays: List<String>, filters: List<JsonObject>, timeoutMs: Long = TIMEOUT_MS, answered: AtomicInteger? = null): List<NostrEvent> {
         if (relays.isEmpty() || filters.isEmpty()) return emptyList()
         val found = ConcurrentHashMap<String, NostrEvent>()
         val done = CountDownLatch(relays.size)
@@ -123,7 +124,7 @@ object NostrRelays {
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     when (val m = parse(text)) {
                         is Message.Event -> if (m.subId == subId) found.putIfAbsent(m.event.id, m.event)
-                        is Message.EndOfStored -> if (m.subId == subId) finish(webSocket)
+                        is Message.EndOfStored -> if (m.subId == subId) { answered?.incrementAndGet(); finish(webSocket) }
                         is Message.Closed -> if (m.subId == subId) finish(webSocket)
                         else -> {}
                     }
@@ -141,6 +142,16 @@ object NostrRelays {
      *  [relays]: [fetch] with [filters], for callers outside this module. */
     fun fetchTagged(http: OkHttpClient, relays: List<String>, kind: Int, tag: String, values: List<String>, since: Long? = null): List<NostrEvent> =
         fetch(http, relays, filters(kind, tag, values, since))
+
+    /** What the relays hold of one author, and how many of them answered in full. */
+    class Held(val events: List<NostrEvent>, val answered: Int)
+
+    /** Every [kind] event of [author] on any of [relays]. */
+    fun fetchBy(http: OkHttpClient, relays: List<String>, kind: Int, author: String): Held {
+        val answered = AtomicInteger(0)
+        val events = fetch(http, relays, listOf(authorsFilter(kind, listOf(author))), answered = answered)
+        return Held(events, answered.get())
+    }
 
     /** Sends [event] to every relay and returns how many said OK to it within the timeout. */
     fun publish(http: OkHttpClient, relays: List<String>, event: NostrEvent, timeoutMs: Long = TIMEOUT_MS): Int {

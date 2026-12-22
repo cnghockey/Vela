@@ -9017,6 +9017,9 @@ class MapViewModel @Inject constructor(
     /** The drive's Report button: a road report of [type] at the car's position, on Nostr. */
     fun reportRoad(type: app.vela.core.data.RoadReportType) = nav.reportRoad(type)
 
+    /** The app came to the screen: ask for the driver's own old road reports to be deleted. */
+    fun cleanRoadReports() = nav.cleanRoadReports()
+
     /** Settings: keep [uri] as the road-zap wallet and ask the wallet's relays whether it can
      *  pay. [done] gets the line to show. Moves no money. */
     fun connectRoadZapWallet(uri: String, done: (Int) -> Unit) {

@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // The 12/24-hour clock setting can change while Vela sits in the background (issue #357).
         app.vela.ui.Clock24.refresh(this)
+        vm.cleanRoadReports()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

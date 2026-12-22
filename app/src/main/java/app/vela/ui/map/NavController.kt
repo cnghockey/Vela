@@ -2059,16 +2059,43 @@ internal class NavController(
         val i = app.vela.core.data.RoadReportAlerts.toAsk(routeReports, ns.nav.traveledM, reportsAsked, ownReportPub) ?: return
         val r = routeReports[i].report
         reportsAsked = reportsAsked + r.id
+        // A vote is public too, and says the car was here.
+        if (nearHomeOrWork(r.at)) return
         app.vela.ui.RoadReport.ask.value = app.vela.ui.RoadReport.Ask(r.id, r.type, System.currentTimeMillis() + ASK_SHOW_MS)
     }
 
+    /** True when [at] is so close to the saved Home or Work that a report or a vote there could
+     *  tell where they are. */
+    private fun nearHomeOrWork(at: LatLng): Boolean =
+        app.vela.core.data.RoadReportCleanup.nearAny(at, listOfNotNull(_state.value.home, _state.value.work).map { it.location })
+
+    /** Ask the relays to delete the driver's own reports that no longer show, when any may be
+     *  due ([app.vela.ui.RoadReportClean]). Called each time the app comes to the screen; a pass
+     *  that missed a relay is tried again a few times while the app lives. */
+    fun cleanRoadReports() {
+        scope.launch(Dispatchers.IO) {
+            repeat(CLEAN_TRIES) {
+                val pass = app.vela.ui.RoadReportClean.run(appContext, http) ?: return@launch
+                val line = "asked relays to delete ${pass.deleted} own report(s)" + if (pass.complete) "" else ", a relay missed it"
+                android.util.Log.i("VelaRoadReports", line)
+                diag.record("roadreports", line, "nostr")
+                if (pass.complete) return@launch
+                delay((app.vela.core.data.RoadReportCleanup.RETRY_S + 1) * 1000)
+            }
+        }
+    }
+
     /** Send a report of [type] at the car's position. A second tap within [REPORT_GAP_MS] sends
-     *  nothing, so a double tap is one report. */
+     *  nothing, so a double tap is one report, and near Home or Work nothing is ever sent. */
     fun reportRoad(type: app.vela.core.data.RoadReportType) {
         val s = _state.value
         val here = s.myLocation
         if (here == null || s.myLocationStale) {
             host.flashStatus(appContext.getString(R.string.road_report_no_fix))
+            return
+        }
+        if (nearHomeOrWork(here)) {
+            host.flashStatus(appContext.getString(R.string.road_report_near_home), 6000L)
             return
         }
         val nowMs = System.currentTimeMillis()
@@ -2078,6 +2105,7 @@ internal class NavController(
         scope.launch {
             val accepted = withContext(Dispatchers.IO) {
                 val createdAt = nowMs / 1000
+                app.vela.ui.RoadReportClean.sent(appContext, type, createdAt)
                 val e = app.vela.core.nostr.NostrEvent.signed(
                     app.vela.ui.RoadReportKey.secret(appContext), createdAt, app.vela.core.data.RoadReports.KIND_REPORT,
                     app.vela.core.data.RoadReports.reportTags(type, here, createdAt), "",
@@ -2300,6 +2328,8 @@ private const val REPORTS_REFRESH_MS = 5 * 60_000L
 private const val ASK_SHOW_MS = 15_000L
 // Taps on a report category closer than this send one report.
 private const val REPORT_GAP_MS = 5_000L
+/** How often in a row a cleanup of the driver's reports that missed a relay is tried. */
+private const val CLEAN_TRIES = 6
 
 /** A new route during a drive saves the map along it at most this often ([NavController.saveRouteStrip]). */
 private const val STRIP_GAP_MS = 60_000L

@@ -1448,11 +1448,12 @@
     <string name="nav_road_restriction_ahead">Traffic restriction ahead</string>
     <string name="nav_photo_radar_ahead">Photo radar site ahead</string>
     <string name="settings_road_reports">Road reports from drivers</string>
-    <string name="settings_road_reports_hint">Announces police, crashes, works and other reports that drivers made on your route, and lets you report and answer Still there? Reports travel on Nostr in the format Roadstr and Roadbeacon share. To find them, the app asks public relays for the 20 km squares along your route, so the relays see those squares and your IP address. A report you send carries your exact position and a key this phone made for reports only.</string>
+    <string name="settings_road_reports_hint">Announces police, crashes, works and other reports that drivers made on your route, and lets you report and answer Still there? Reports travel on Nostr in the format Roadstr and Roadbeacon share. To find them, the app asks public relays for the 20 km squares along your route, so the relays see those squares and your IP address. A report you send carries your exact position and a key this phone made for reports only. None is sent near the Home or Work you saved. Once a report runs out, Vela asks the relays to delete it the next time you open the app.</string>
     <string name="road_report_button">Report</string>
     <string name="road_report_title">Report on the road</string>
     <string name="nav_road_report_ahead">%1$s reported ahead, %2$s ago</string> <!-- format: %1$s is a report category, %2$s how long ago (road_report_minutes, hours or days) -->
     <string name="road_report_no_fix">No GPS position yet: nothing sent</string>
+    <string name="road_report_near_home">Too close to your Home or Work: nothing sent, so a public report can\'t give away the address</string>
     <string name="road_report_sent">Reported: %1$s</string>
     <string name="road_report_failed">%1$s not sent: no relay answered</string>
     <string name="road_report_still_there_q">%1$s here. Still there?</string>
@@ -2004,7 +2005,7 @@
     <string name="drive_extras_intro">These are new and can still have bugs. You can change them later in Settings &gt; Navigation.</string>
     <string name="drive_extras_reports_body">Hear about police, crashes and works that other drivers reported on your route, and report what you see with the Report button.</string>
     <string name="drive_extras_reports_switch">Use road reports</string>
-    <string name="drive_extras_reports_public">A report you send is public and carries your exact position. To find reports, Vela asks public relays for the 20 km squares along your route, so the relays see those squares and your IP address.</string>
+    <string name="drive_extras_reports_public">A report you send is public and carries your exact position. Save your Home and Work in Vela and none is sent near them. To find reports, Vela asks public relays for the 20 km squares along your route, so the relays see those squares and your IP address.</string>
     <string name="drive_extras_zap_body">A tap on Still there sends a few sats to the driver who made the report, and other drivers can zap yours. The wallet is made on this phone, with no signup. Zaps start when you add sats in Settings &gt; Navigation.</string>
     <string name="drive_extras_zap_switch">Create a zap wallet</string>
     <string name="drive_extras_zap_custody">A mint, a service run by other people, holds the sats, not your phone: if it closes or cheats, they are lost. Keep only small change. The wallet\'s Lightning address is public, and anyone can link it to the reports and votes this phone sends.</string>

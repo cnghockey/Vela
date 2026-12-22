@@ -1449,11 +1449,12 @@
     <string name="nav_road_restriction_ahead">Restriction de circulation à venir</string>
     <string name="nav_photo_radar_ahead">Radar photo à venir</string>
     <string name="settings_road_reports">Signalements des conducteurs</string>
-    <string name="settings_road_reports_hint">Annonce la police, les accidents, les travaux et les autres signalements que des conducteurs ont faits sur votre trajet, et permet de signaler et de répondre à Toujours là ? Les signalements passent par Nostr, au format commun à Roadstr et Roadbeacon. Pour les trouver, l’application demande à des relais publics les carrés de 20 km le long du trajet : les relais voient ces carrés et votre adresse IP. Un signalement envoyé porte votre position exacte et une clé que ce téléphone a créée pour les signalements seulement.</string>
+    <string name="settings_road_reports_hint">Annonce la police, les accidents, les travaux et les autres signalements que des conducteurs ont faits sur votre trajet, et permet de signaler et de répondre à Toujours là ? Les signalements passent par Nostr, au format commun à Roadstr et Roadbeacon. Pour les trouver, l’application demande à des relais publics les carrés de 20 km le long du trajet : les relais voient ces carrés et votre adresse IP. Un signalement envoyé porte votre position exacte et une clé que ce téléphone a créée pour les signalements seulement. Aucun n’est envoyé près du domicile ou du travail enregistrés. Quand un signalement est périmé, Vela demande aux relais de le supprimer à la prochaine ouverture de l’application.</string>
     <string name="road_report_button">Signaler</string>
     <string name="road_report_title">Signaler sur la route</string>
     <string name="nav_road_report_ahead">Signalement à venir : %1$s, il y a %2$s</string>
     <string name="road_report_no_fix">Pas encore de position GPS, rien envoyé</string>
+    <string name="road_report_near_home">Trop près de votre domicile ou de votre travail : rien envoyé, car un signalement public pourrait révéler l’adresse</string>
     <string name="road_report_sent">Signalé : %1$s</string>
     <string name="road_report_failed">%1$s non envoyé : aucun relais ne répond</string>
     <string name="road_report_still_there_q">%1$s ici. Toujours là ?</string>
@@ -2009,7 +2010,7 @@
     <string name="drive_extras_intro">Ces fonctions sont nouvelles et peuvent encore avoir des défauts. Vous pouvez les changer plus tard dans Paramètres &gt; Navigation.</string>
     <string name="drive_extras_reports_body">Soyez averti de la police, des accidents et des travaux que d\'autres conducteurs ont signalés sur votre trajet, et signalez ce que vous voyez avec le bouton Signaler.</string>
     <string name="drive_extras_reports_switch">Utiliser les signalements</string>
-    <string name="drive_extras_reports_public">Un signalement que vous envoyez est public et contient votre position exacte. Pour trouver les signalements, Vela demande à des relais publics les carrés de 20 km le long du trajet : les relais voient ces carrés et votre adresse IP.</string>
+    <string name="drive_extras_reports_public">Un signalement que vous envoyez est public et contient votre position exacte. Enregistrez votre domicile et votre travail dans Vela : aucun n’est envoyé près d’eux. Pour trouver les signalements, Vela demande à des relais publics les carrés de 20 km le long du trajet : les relais voient ces carrés et votre adresse IP.</string>
     <string name="drive_extras_zap_body">Un appui sur Toujours là envoie quelques sats au conducteur qui a fait le signalement, et d’autres conducteurs peuvent zapper les vôtres. Le portefeuille est créé sur ce téléphone, sans inscription. Les zaps commencent quand vous ajoutez des sats dans Paramètres &gt; Navigation.</string>
     <string name="drive_extras_zap_switch">Créer un portefeuille de zaps</string>
     <string name="drive_extras_zap_custody">Une « mint », un service tenu par d’autres personnes, garde les sats, pas votre téléphone : si elle ferme ou triche, ils sont perdus. N’y gardez que de la petite monnaie. L’adresse Lightning du portefeuille est publique, et n’importe qui peut la relier aux signalements et votes envoyés par ce téléphone.</string>

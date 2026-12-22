@@ -86,6 +86,9 @@ object RoadReportKey {
 
     private fun file(c: Context) = File(c.noBackupFilesDir, FILE)
 
+    /** The secret key when one was made already, or null. */
+    fun existingSecret(context: Context): ByteArray? = existing(context)
+
     /** The secret key, made and saved on first use. */
     @Synchronized
     fun secret(context: Context): ByteArray {
@@ -103,6 +106,57 @@ object RoadReportKey {
     private fun existing(context: Context): ByteArray? =
         runCatching { file(context).takeIf { it.exists() }?.readText()?.trim()?.let(Hex::decode) }.getOrNull()
             ?.takeIf { Schnorr.validSecret(it) }
+}
+
+/**
+ * When to ask the relays to delete this phone's own road reports
+ * ([app.vela.core.data.RoadReportCleanup]). The relays are only asked while a report may be due,
+ * so a phone that never reported, or whose reports are gone, connects to none for it.
+ */
+object RoadReportClean {
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** A report of [type] made at [createdAt] is about to be sent: it is due once it stops showing. */
+    fun sent(context: Context, type: RoadReportType, createdAt: Long) {
+        val p = prefs(context)
+        val due = createdAt + type.lifetimeS
+        p.edit().putLong(KEY_LAST, createdAt).putLong(KEY_NEXT, minOf(p.getLong(KEY_NEXT, due), due)).commit()
+    }
+
+    /**
+     * Blocking: ask for the reports that are due to be deleted, when any may be. Null when
+     * nothing was due or no relay answered. The first call on a phone that has reported before
+     * also takes every report made until then: those were sent with no guard around Home and Work.
+     */
+    fun run(context: Context, http: okhttp3.OkHttpClient): app.vela.core.data.RoadReportCleanup.Pass? {
+        val p = prefs(context)
+        val now = System.currentTimeMillis() / 1000
+        if (now < p.getLong(KEY_NEXT, 0)) return null
+        val secret = RoadReportKey.existingSecret(context) ?: return null
+        if (!running.compareAndSet(false, true)) return null
+        try {
+            if (!p.contains(KEY_BEFORE)) {
+                // With a first report from this version there is a key, and nothing older to take.
+                val before = if (p.contains(KEY_LAST)) 0L else now
+                p.edit().putLong(KEY_BEFORE, before).putLong(KEY_LAST, p.getLong(KEY_LAST, now)).commit()
+            }
+            val last = p.getLong(KEY_LAST, now)
+            val pass = app.vela.core.data.RoadReportCleanup.pass(
+                http, app.vela.core.nostr.NostrRelays.DEFAULT, secret, now, p.getLong(KEY_BEFORE, 0), last,
+            ) ?: return null
+            // A report sent meanwhile is not in this pass: the time it is due stands.
+            if (p.getLong(KEY_LAST, now) == last) p.edit().putLong(KEY_NEXT, pass.nextS).commit()
+            return pass
+        } finally {
+            running.set(false)
+        }
+    }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
+    // The word "at" keeps these times out of the settings line of a log.
+    private const val KEY_NEXT = "road_reports_clean_at"
+    private const val KEY_BEFORE = "road_reports_clean_before_at"
+    private const val KEY_LAST = "road_reports_last_at"
 }
 
 /**
