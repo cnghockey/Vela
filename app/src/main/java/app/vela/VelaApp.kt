@@ -200,6 +200,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.LimitDropAlert.init(this) // warning before the limit ahead drops (issue #857), off by default
         app.vela.ui.BridgeAlert.init(this) // bridge openings on the route in the Netherlands, on by default
         app.vela.ui.RoadEventAlert.init(this) // Quebec work zones and closures (on) and photo radar sites (off)
+        app.vela.ui.RoadFeedKeys.init(this) // the keys for Ontario and New York State, when the user has them
         app.vela.ui.RoadReport.init(this) // road reports from drivers on Nostr, on in this build
         app.vela.wallet.ZapWallet.init(this, http) // the ecash wallet that pays and receives zaps, once the user made one
         app.vela.ui.RoadZap.init(this) // zaps for confirmed road reports, off until a wallet can pay

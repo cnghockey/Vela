@@ -9038,6 +9038,21 @@ class MapViewModel @Inject constructor(
         }
     }
 
+    /** Try [key] with its agency, and keep it unless it is refused. [done] gets the words to show. */
+    fun setRoadFeedKey(key: app.vela.ui.RoadFeedKeys.Key, done: (Int) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val source = key.source() ?: return@withContext R.string.settings_road_key_bad
+                when (app.vela.core.data.RoadEventSources.check(http, source)) {
+                    app.vela.core.data.RoadEventSources.KeyCheck.REFUSED -> R.string.settings_road_key_refused
+                    app.vela.core.data.RoadEventSources.KeyCheck.ACCEPTED -> { app.vela.ui.RoadFeedKeys.save(appContext, key); R.string.settings_road_key_accepted }
+                    app.vela.core.data.RoadEventSources.KeyCheck.NO_ANSWER -> { app.vela.ui.RoadFeedKeys.save(appContext, key); R.string.settings_road_key_silent }
+                }
+            }
+            done(res)
+        }
+    }
+
     /** Settings: publish [address] (null removes it) on the profile of the road-report key, so
      *  other drivers can zap this driver's reports. An address that does not answer as a
      *  Lightning address is not published. [done] gets the line to show. */

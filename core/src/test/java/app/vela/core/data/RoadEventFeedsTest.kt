@@ -184,4 +184,59 @@ class RoadEventFeedsTest {
         assertTrue(RoadEventFeeds.parseAutobahn("").isEmpty())
         assertTrue(RoadEventFeeds.parseDatexFrance(page).isEmpty())
     }
+
+    // --- 511 Ontario, from the samples in its documentation -----------------------------------------
+
+    private fun ontario(vararg change: Pair<String, String>): List<RoadEvent> {
+        var r = """{"ID":1968,"Organization":"MTO","RoadwayName":"HWY 400","DirectionOfTravel":"Southbound","Description":"Nightly Closure-Construction on HWY 400 Southbound between BASS PRO MILLS DRIVE and HIGHWAY 7.","StartDate":1745802000,"PlannedEndDate":1746262800,"LanesAffected":"4 Alternating Lane(s)","Latitude":43.82064,"Longitude":-79.5456,"LatitudeSecondary":null,"LongitudeSecondary":null,"EventType":"roadwork","IsFullClosure":false,"Comment":"Detailed closure information is as follows: Sun-Thurs: 21:00-06:00, Some lanes may be open during this period. Fri: 21:00-08:00, Some lanes may be open during this period. Nearby ramps may be affected.","EncodedPolyline":null}"""
+        for ((a, b) in change) { assertTrue(a, a in r); r = r.replace(a, b) }
+        return RoadEventFeeds.parseOntario("[$r]")
+    }
+
+    @Test fun `an Ontario work zone reads with its highway, direction, dates and night hours`() {
+        val e = ontario().single()
+        assertEquals(RoadEventKind.WORK, e.kind)
+        assertEquals(listOf("HWY 400"), e.roads)
+        assertEquals(true, RoadNames.same(e.roads, null, "ON 400"))
+        assertEquals(setOf(Compass.SOUTH), e.directions)
+        assertEquals(LatLng(43.82064, -79.5456), e.line.single())
+        assertEquals(1_745_802_000_000L, e.fromMs)
+        assertEquals(1_746_262_800_000L, e.untilMs)
+        val z = "America/Toronto" // 2025-04-28 is a Monday
+        assertTrue(QuebecRoadEvents.inForce(e, ms(z, 2025, 4, 28, 22)))
+        assertTrue(QuebecRoadEvents.inForce(e, ms(z, 2025, 4, 29, 5, 30)))
+        assertFalse(QuebecRoadEvents.inForce(e, ms(z, 2025, 4, 29, 12)))
+        assertFalse("past its last day", QuebecRoadEvents.inForce(e, ms(z, 2025, 5, 3, 7)))
+        val longer = e.copy(untilMs = null)
+        assertTrue(QuebecRoadEvents.inForce(longer, ms(z, 2025, 5, 3, 7))) // Friday's shift ends at 8 on Saturday
+        assertFalse(QuebecRoadEvents.inForce(longer, ms(z, 2025, 5, 3, 22))) // Saturday has none
+    }
+
+    @Test fun `Ontario hours in other words, or none`() {
+        val all = RoadEventFeeds.weekHours("Detailed closure information is as follows: All days: 23:59-05:00")!!
+        assertEquals(7, all.size)
+        assertEquals(listOf(1439..1740), all[DayOfWeek.SUNDAY])
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), RoadEventFeeds.weekHours("Mon, Wed: 9:00-15:00")!!.keys)
+        assertEquals(null, RoadEventFeeds.weekHours("May 03, 2024 - May 10, 2024"))
+        assertEquals(null, ontario("Detailed closure information is as follows: Sun-Thurs: 21:00-06:00, Some lanes may be open during this period. Fri: 21:00-08:00, " to "").single().hours)
+    }
+
+    @Test fun `an Ontario closure is one only when the whole road is shut`() {
+        val shut = "\"IsFullClosure\":false" to "\"IsFullClosure\":true"
+        assertEquals(RoadEventKind.CLOSURE, ontario(shut).single().kind)
+        assertEquals("the collectors are open", RoadEventKind.WORK, ontario(shut, "Southbound between" to "Southbound Express between").single().kind)
+        assertEquals(RoadEventKind.INCIDENT, ontario("roadwork" to "accidentsAndIncidents").single().kind)
+        assertEquals(RoadEventKind.RESTRICTION, ontario("roadwork" to "closures").single().kind)
+        assertTrue(ontario("Southbound between" to "Southbound off-ramp at").isEmpty())
+        assertTrue(ontario("4 Alternating Lane(s)" to "Right shoulder").isEmpty())
+    }
+
+    @Test fun `an Ontario line or second point gives the length`() {
+        val drawn = ontario("\"EncodedPolyline\":null" to "\"EncodedPolyline\":\"spmlGztqfNjAbI`@`CtDdVhAjH\"").single()
+        assertTrue(drawn.line.size > 3 && !drawn.endsOnly)
+        assertEquals(44.147, drawn.line.first().lat, 0.001)
+        val ends = ontario("\"LatitudeSecondary\":null,\"LongitudeSecondary\":null" to "\"LatitudeSecondary\":43.80,\"LongitudeSecondary\":-79.54").single()
+        assertTrue(ends.endsOnly && ends.line.size == 2)
+        assertTrue(RoadEventFeeds.parseOntario("""{"Message":"Invalid Key"}""").isEmpty())
+    }
 }

@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
@@ -13,10 +15,11 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Where the road works and closures outside the Quebec ministry's network come from: agencies and
- * cities that publish them with no key. A route picks the sources whose area it enters, from its
- * start to its end, so a drive to another country has that country's file before the border. The
- * files are whole, so the agency sees an address on the internet and no position; Germany's come
- * one motorway at a time, so its server also sees which motorways were asked for.
+ * cities that publish them with no key, and two more for a driver who has their key ([Keys]). A
+ * route picks the sources whose area it enters, from its start to its end, so a drive to another
+ * country has that country's file before the border. The files are whole, so the agency sees an
+ * address on the internet and no position; Germany's come one motorway at a time, so its server
+ * also sees which motorways were asked for.
  */
 object RoadEventSources {
     /** A box in degrees. Coarser than the border: a file too many costs a download, and an event
@@ -25,8 +28,31 @@ object RoadEventSources {
         operator fun contains(p: LatLng): Boolean = p.lat in south..north && p.lng in west..east
     }
 
-    /** One agency's files: [urls] are fetched together, and [parse] reads them in that order. */
-    class Source(val id: String, val areas: List<Area>, val ttlMs: Long, val urls: List<String>, val parse: (List<String>) -> List<RoadEvent>)
+    /** One agency's files: [urls] are fetched together, and [parse] reads them in that order.
+     *  [login] is the Authorization header of an agency that asks for one. */
+    class Source(
+        val id: String, val areas: List<Area>, val ttlMs: Long, val urls: List<String>, val login: String? = null,
+        val parse: (List<String>) -> List<RoadEvent>,
+    )
+
+    /** What the driver got from an agency that gives its files only to people who signed up:
+     *  511 Ontario's developer key, and the name and password for New York State's file. */
+    class Keys(val ontario: String? = null, val newYorkName: String? = null, val newYorkPassword: String? = null)
+
+    fun ontario(key: String): Source = Source(
+        "ontario", listOf(Area(41.6, -95.2, 56.9, -74.3)), 10 * MIN,
+        listOf("https://511on.ca/api/v2/get/event".toHttpUrl().newBuilder().addQueryParameter("format", "json").addQueryParameter("key", key).build().toString()),
+    ) { RoadEventFeeds.parseOntario(it[0]) }
+
+    fun newYork(name: String, password: String): Source = Source(
+        "new-york", listOf(Area(40.49, -79.77, 45.02, -71.85)), 10 * MIN, listOf("https://nysdot.carsprogram.org/carsapi_v1/api/wzdx"),
+        login = Credentials.basic(name, password, Charsets.UTF_8),
+    ) { RoadEventFeeds.parseWzdx(it[0]) }
+
+    private fun keyed(k: Keys): List<Source> = listOfNotNull(
+        k.ontario?.let(::ontario),
+        if (k.newYorkName != null && k.newYorkPassword != null) newYork(k.newYorkName, k.newYorkPassword) else null,
+    )
 
     private const val MIN = 60_000L
 
@@ -103,8 +129,8 @@ object RoadEventSources {
 
     /** The sources a drive along [route] needs. [roadAt] tells the road's name and number at a
      *  distance along it, for the motorways to ask Germany about. */
-    fun forRoute(route: List<LatLng>, roadAt: (Double) -> Pair<String?, String?>): List<Source> {
-        val out = ALL.filter { s -> route.any { p -> s.areas.any { p in it } } }.toMutableList()
+    fun forRoute(route: List<LatLng>, roadAt: (Double) -> Pair<String?, String?>, keys: Keys = Keys()): List<Source> {
+        val out = (ALL + keyed(keys)).filter { s -> route.any { p -> s.areas.any { p in it } } }.toMutableList()
         if (route.size < 2 || route.none { it in GERMANY }) return out
         val cum = RouteProjection.cumulative(route)
         val refs = LinkedHashSet<String>()
@@ -135,9 +161,25 @@ object RoadEventSources {
     private fun client(base: OkHttpClient): OkHttpClient =
         client ?: base.newBuilder().callTimeout(45, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).build().also { client = it }
 
-    private fun download(http: OkHttpClient, url: String): String? = runCatching {
-        val req = Request.Builder().url(url).header("User-Agent", app.vela.core.VelaConfig.VELA_UA).build()
-        client(http).newCall(req).execute().use { resp ->
+    private fun request(s: Source, url: String): Request =
+        Request.Builder().url(url).header("User-Agent", app.vela.core.VelaConfig.VELA_UA).apply { s.login?.let { header("Authorization", it) } }.build()
+
+    /** Whether an agency takes a key. */
+    enum class KeyCheck { ACCEPTED, REFUSED, NO_ANSWER }
+
+    /** Blocking: ask [source] once for its file, to tell the driver about the key it was made with. */
+    fun check(http: OkHttpClient, source: Source): KeyCheck = runCatching {
+        client(http).newCall(request(source, source.urls.first())).execute().use { resp ->
+            when {
+                resp.code in setOf(400, 401, 403) -> KeyCheck.REFUSED
+                resp.isSuccessful && resp.body.source().run { request(1); buffer.size > 0 && buffer[0].toInt().toChar() in "[{" } -> KeyCheck.ACCEPTED
+                else -> KeyCheck.NO_ANSWER
+            }
+        }
+    }.getOrDefault(KeyCheck.NO_ANSWER)
+
+    private fun download(http: OkHttpClient, s: Source, url: String): String? = runCatching {
+        client(http).newCall(request(s, url)).execute().use { resp ->
             val src = resp.body.source()
             if (!resp.isSuccessful || src.request(MAX_BYTES + 1)) return@use null
             // A web page in place of the file is an outage, not an empty list.
@@ -152,7 +194,7 @@ object RoadEventSources {
             async(Dispatchers.IO) {
                 val old = held[s.id]
                 if (old != null && nowMs - old.atMs in 0 until s.ttlMs) return@async null
-                val files = s.urls.map { u -> async(Dispatchers.IO) { download(http, u) } }.awaitAll()
+                val files = s.urls.map { u -> async(Dispatchers.IO) { download(http, s, u) } }.awaitAll()
                 if (files.any { it == null }) return@async s.id
                 // One file at a time: a state's is a few MB of text, and several times that when read.
                 val events = synchronized(reading) { runCatching { s.parse(files.filterNotNull()) }.getOrNull() } ?: return@async s.id

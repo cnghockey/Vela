@@ -196,6 +196,64 @@ object RoadEventFeeds {
         )
     }
 
+    // --- Ontario -------------------------------------------------------------------------------
+
+    private val ONTARIO_HOURS = Regex("(all days|every ?day|[a-z]{3,9}(?:\\s*[-,&]\\s*[a-z]{3,9})*)\\s*:\\s*(\\d{1,2}:\\d{2}\\s*-\\s*\\d{1,2}:\\d{2})", RegexOption.IGNORE_CASE)
+
+    private fun day(s: String): DayOfWeek? = s.trim().lowercase().takeIf { it.length >= 3 }?.let { d ->
+        DayOfWeek.entries.firstOrNull { it.name.lowercase().startsWith(d) || (d == "thurs" && it == DayOfWeek.THURSDAY) || (d == "tues" && it == DayOfWeek.TUESDAY) }
+    }
+
+    /** "Sun-Thurs: 21:00-06:00, Some lanes may be open. Fri: 21:00-08:00" by weekday, null when the
+     *  text gives no hours. */
+    internal fun weekHours(text: String): Map<DayOfWeek, List<IntRange>>? {
+        val out = HashMap<DayOfWeek, List<IntRange>>()
+        for (m in ONTARIO_HOURS.findAll(text)) {
+            val (days, at) = m.destructured
+            val named = if (days.startsWith("all", true) || days.startsWith("every", true)) DayOfWeek.entries else days.split(',', '&').flatMap { part ->
+                val ends = part.split('-').mapNotNull(::day)
+                if (ends.size < 2) ends else generateSequence(ends[0]) { d -> d.plus(1).takeIf { d != ends[1] } }.toList()
+            }
+            for (d in named) out[d] = out[d].orEmpty() + hours(at)
+        }
+        return out.ifEmpty { null }
+    }
+
+    /**
+     * 511 Ontario's events: the province's highways, with their works, closures and incidents. A
+     * place is a line, two ends or one point. What is on a ramp or a shoulder is left out, and a
+     * closure of the express or the collector lanes is told as road work: the others are open.
+     */
+    fun parseOntario(body: String): List<RoadEvent> {
+        val all = runCatching { json.parseToJsonElement(body.removePrefix("\uFEFF")) as? JsonArray }.getOrNull().orEmpty()
+        return all.mapNotNull { el ->
+            val e = el as? JsonObject ?: return@mapNotNull null
+            fun num(k: String) = (e[k] as? JsonPrimitive)?.doubleOrNull
+            val lanes = e.str("LanesAffected").lowercase()
+            val about = e.str("Description") + " " + lanes
+            if (RAMP.containsMatchIn(about) || ("shoulder" in lanes && "lane" !in lanes)) return@mapNotNull null
+            val full = (e["IsFullClosure"] as? JsonPrimitive)?.booleanOrNull == true
+            val part = Regex("\\b(express|collectors?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(about)
+            val kind = when (e.str("EventType")) {
+                "roadwork" -> if (full && !part) RoadEventKind.CLOSURE else RoadEventKind.WORK
+                "closures" -> if (full && !part) RoadEventKind.CLOSURE else RoadEventKind.RESTRICTION
+                "accidentsAndIncidents" -> if (full && !part) RoadEventKind.CLOSURE else RoadEventKind.INCIDENT
+                else -> return@mapNotNull null
+            }
+            val drawn = e.str("EncodedPolyline").takeIf { it.isNotEmpty() }
+                ?.let { runCatching { app.vela.core.data.google.PolylineCodec.decode(it) }.getOrNull() }.orEmpty()
+            val ends = listOfNotNull(point(num("Latitude"), num("Longitude")), point(num("LatitudeSecondary"), num("LongitudeSecondary")))
+            val line = if (drawn.size > 1) drawn else ends
+            if (line.isEmpty()) return@mapNotNull null
+            RoadEvent(
+                kind, line, direction(e.str("DirectionOfTravel")),
+                fromMs = num("StartDate")?.let { (it * 1000).toLong() }, untilMs = num("PlannedEndDate")?.let { (it * 1000).toLong() },
+                hours = weekHours(e.str("Comment")), zone = TORONTO,
+                endsOnly = drawn.size < 2 && line.size > 1, roads = listOf(e.str("RoadwayName")).filter { it.isNotEmpty() },
+            )
+        }
+    }
+
     // --- Ottawa --------------------------------------------------------------------------------
 
     /** The city's traffic events: a point and the name of the street, so an event counts only on a

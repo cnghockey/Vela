@@ -662,6 +662,11 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
                 onCheckedChange = { app.vela.ui.RoadEventAlert.setWorks(context, it) },
                 hint = stringResource(R.string.settings_road_works_hint),
             )
+            if (app.vela.ui.RoadEventAlert.works.value) {
+                GroupDivider()
+                RoadKeyRows(vm)
+                GroupDivider()
+            }
             ToggleRow(
                 label = stringResource(R.string.settings_photo_radar),
                 checked = app.vela.ui.RoadEventAlert.radar.value,
@@ -739,6 +744,103 @@ private fun MediaControlsRow() {
                 modifier = Modifier.dpadHighlight(androidx.compose.material3.ButtonDefaults.filledTonalShape),
                 onClick = { openAccess() },
             ) { Text(stringResource(R.string.settings_media_controls_open_access)) }
+        }
+    }
+}
+
+/** The driver's own keys for the agencies that ask for one: Ontario's highways, New York State's roads. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RoadKeyRows(vm: MapViewModel) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val keys = app.vela.ui.RoadFeedKeys
+    var ontarioStatus by remember { mutableStateOf<Int?>(null) }
+    var newYorkStatus by remember { mutableStateOf<Int?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    fun open(url: String) {
+        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_road_keys), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.settings_road_keys_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        RoadKeyRow(
+            title = R.string.settings_road_key_ontario, kept = keys.ontario.value, status = ontarioStatus,
+            get = R.string.settings_road_key_get, onGet = { open("https://511on.ca/developers/doc") },
+            add = R.string.settings_road_key_paste,
+            onAdd = {
+                ontarioStatus = R.string.settings_road_key_checking
+                vm.setRoadFeedKey(app.vela.ui.RoadFeedKeys.Key.Ontario(clipboard.getText()?.text.orEmpty().trim())) { ontarioStatus = it }
+            },
+            onRemove = { keys.removeOntario(context); ontarioStatus = null },
+        )
+        RoadKeyRow(
+            title = R.string.settings_road_key_new_york, kept = keys.newYork.value, status = newYorkStatus,
+            get = R.string.settings_road_key_ask, onGet = { open(NEW_YORK_FORM) },
+            add = R.string.settings_road_key_enter, onAdd = { editing = true },
+            onRemove = { keys.removeNewYork(context); newYorkStatus = null },
+        )
+    }
+    if (editing) {
+        var name by remember { mutableStateOf("") }
+        var password by remember { mutableStateOf("") }
+        app.vela.ui.VelaDialog(
+            onDismissRequest = { editing = false },
+            title = stringResource(R.string.settings_road_key_new_york),
+            confirmText = stringResource(R.string.settings_road_key_check),
+            onConfirm = {
+                editing = false
+                newYorkStatus = R.string.settings_road_key_checking
+                vm.setRoadFeedKey(app.vela.ui.RoadFeedKeys.Key.NewYork(name.trim(), password.trim())) { newYorkStatus = it }
+            },
+            dismissText = stringResource(R.string.list_cancel),
+            onDismiss = { editing = false },
+        ) {
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(120) }, singleLine = true,
+                    label = { Text(stringResource(R.string.settings_road_key_name)) },
+                    modifier = Modifier.fillMaxWidth().dpadHighlight().dpadFieldEscape(),
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = password, onValueChange = { password = it.take(120) }, singleLine = true,
+                    label = { Text(stringResource(R.string.settings_road_key_password)) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().dpadHighlight().dpadFieldEscape(),
+                )
+            }
+        }
+    }
+}
+
+/** The request form New York State's file is given out through. */
+private const val NEW_YORK_FORM = "https://docs.google.com/forms/d/e/1FAIpQLScnYcXUYMvsfsVw5pBs2l_oZCqczxaepFVlgEJAP4aP3aASjw/viewform"
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RoadKeyRow(title: Int, kept: Boolean, status: Int?, get: Int, onGet: () -> Unit, add: Int, onAdd: () -> Unit, onRemove: () -> Unit) {
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+    Text(
+        stringResource(status ?: if (kept) R.string.settings_road_key_kept else R.string.settings_road_key_none),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp),
+    )
+    Spacer(Modifier.height(8.dp))
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (kept) {
+            androidx.compose.material3.FilledTonalButton(modifier = Modifier.dpadHighlight(CircleShape), onClick = onRemove) { Text(stringResource(R.string.settings_road_key_remove)) }
+        } else {
+            androidx.compose.material3.FilledTonalButton(modifier = Modifier.dpadHighlight(CircleShape), onClick = onGet) { Text(stringResource(get)) }
+            androidx.compose.material3.FilledTonalButton(modifier = Modifier.dpadHighlight(CircleShape), onClick = onAdd) { Text(stringResource(add)) }
         }
     }
 }
