@@ -138,6 +138,17 @@ class TollGatesTest {
     }
 
     @Test
+    fun aTollSaysWhenAPassWouldChangeItAndOnWhichRoad() {
+        for (id in lines.keys - "unpriced") {
+            val i = lines.getValue(id).indexOfFirst { g -> Tolls.charges(g[0], in2026, 60.0).any { it.roadId == id } }
+            assertTrue(id, Tolls.charges(gate(id, i), in2026, 60.0).single { it.roadId == id }.byPass)
+        }
+        assertTrue(Tolls.load(javaClass.getResource("/tolls-quebec-2026.json")!!.readText()))
+        val a30 = listOf(LatLng(45.27, -73.9874), LatLng(45.29970, -74.00941), LatLng(45.31453, -74.02041), LatLng(45.33, -74.0319))
+        assertEquals(listOf("a30" to false), Tolls.charges(a30, in2026, 60.0).map { it.roadId to it.byPass })
+    }
+
+    @Test
     fun thePortAuthorityChargesAPassMoreAtThePeaks() {
         val bridge = listOf(gate("pa-george-washington"))
         fun ny(ms: Long) = total(bridge, ms, "ny")

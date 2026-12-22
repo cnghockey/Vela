@@ -552,8 +552,7 @@ kilometer, with a rate for each of 12 zones that changes with the direction and 
 Vela does not know where one zone ends and the next begins, so it shows a range: the kilometers
 you drive on the road, at the cheapest zone's rate and at the dearest zone's rate for your
 direction and the time you reach the road. The $1 trip toll is in both ends of the range. Without
-a transponder the camera charge of $5.30 per trip is added; "I have a toll transponder" removes
-it. The range is wide in the rush hours and narrow at night; under 25 cents or 5 percent it
+a transponder the camera charge of $5.30 per trip is added. The range is wide in the rush hours and narrow at night; under 25 cents or 5 percent it
 reads as one price. With "Depart at" or "Arrive by" picked, the toll is for the time you would
 leave.
 
@@ -582,12 +581,18 @@ direction that pays, and a route pays for the gates it drives through. The Thruw
 between exits and rounds the whole trip once, which gives the price on its own rate charts. The
 price depends on the E-ZPass. The Thruway and the MTA give their low price only to a New York pass,
 the Port Authority to a New York or a New Jersey one, and a pass from anywhere else pays what a car
-billed by mail pays. "My E-ZPass" (Settings > Navigation) says which you have, and starts at none.
-With such a pass the Port Authority costs more in its peak hours. When the route also drives a toll
+billed by mail pays. With such a pass the Port Authority costs more in its peak hours. When the route also drives a toll
 road Vela knows and has no price for, such as the New Jersey Turnpike or the streets into
 Manhattan's congestion zone, the row says "Toll at least". The Thruway's and the Port Authority's
 rates are in the file until 31 December 2027, and the MTA's until 28 February 2027, since it plans
 an increase soon after.
+
+Vela asks for what it cannot know. The first time directions show a toll that depends on it, a
+question comes up over the routes: "Do you have an E-ZPass?", or "Do you have a transponder for
+A-25?" for a road that bills a fee without one. Each road has its own question, since the A-25, the
+407 and E-ZPass do not take each other's transponders. From then on the route shows the price you
+pay, and Vela does not ask again; Settings > Navigation has the same choices. "Not now" shows the
+price of a car with none.
 
 "Warn before a route with tolls" (Settings > Navigation, off by default) makes Start ask first
 on a drive whose route says "May have tolls" or shows a toll price. The question gives the price

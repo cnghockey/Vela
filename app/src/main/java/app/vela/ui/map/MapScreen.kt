@@ -1112,6 +1112,10 @@ fun MapScreen(
             }
         }
     }
+    // The first time a toll depends on the driver's E-ZPass or transponder, ask which they have.
+    if (state.directionsOpen && !state.navigating) {
+        app.vela.ui.place.TollQuestionGate(state.routes, state.travelMode, state.avoidTolls, starting = vm::autoStartPending)
+    }
     if (showPreciseNeeded) {
         app.vela.ui.VelaDialog(
             onDismissRequest = { showPreciseNeeded = false },

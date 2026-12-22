@@ -99,12 +99,15 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
         )
         GroupDivider()
         NoTollRouteRow()
-        ToggleRow(
-            label = stringResource(R.string.settings_toll_transponder),
-            checked = app.vela.ui.TollTransponder.on.value,
-            onCheckedChange = { app.vela.ui.TollTransponder.set(context, it) },
-            hint = stringResource(R.string.settings_toll_transponder_hint),
-        )
+        // One row a road: each operator has its own transponder. The route chooser asks too.
+        app.vela.ui.TollTransponder.NAMES.entries.forEachIndexed { i, (id, name) ->
+            ToggleRow(
+                label = stringResource(R.string.settings_toll_transponder) + " ($name)",
+                checked = app.vela.ui.TollTransponder.has(id) == true,
+                onCheckedChange = { app.vela.ui.TollTransponder.set(context, id, it) },
+                hint = if (i == app.vela.ui.TollTransponder.NAMES.size - 1) stringResource(R.string.settings_toll_transponder_hint) else null,
+            )
+        }
         TollPassRow()
         // Asks before a drive with tolls starts (issue #909), off by default.
         ToggleRow(
@@ -770,6 +773,7 @@ private fun TollPassRow() {
                                 when (value) {
                                     pass.NEW_YORK -> R.string.settings_toll_pass_new_york
                                     pass.NEW_JERSEY -> R.string.settings_toll_pass_new_jersey
+                                    pass.OTHER -> R.string.settings_toll_pass_other
                                     else -> R.string.settings_toll_pass_none
                                 },
                             ),

@@ -1158,7 +1158,8 @@ the page fills it after load, and a small stub sits beside it.
 | Navigation > Show upcoming speed limit changes | `SpeedDisplay.upcomingOn`, `speed_upcoming_on`, false; `SpeedDisplay.upcomingMeters`, `speed_upcoming_m`, 300 | previews the next speed limit change and distance ahead (100 to 1,000 m) along the active route on the phone and car screen |
 | Android Auto > Lane guidance on the car screen | `CarLanes.on`, `car_lanes_on`, true | lanes on the car's turn card and the cluster's step (10.6); the car's settings have the same switch |
 | Android Auto > Road ahead bar on the car screen | `RouteBarPref.carOn`, `car_route_bar_on`, false | the road-ahead strip on the car map (10.6, The map), whatever the phone's switch says |
-| Navigation > My E-ZPass | `TollPass.held`, `toll_ezpass`, empty | the pass that sets the price on New York's toll roads: none or another state's, `ny` or `nj` (4.3, The toll roads around New York) |
+| Navigation > My E-ZPass | `TollPass.held`, `toll_ezpass`, no answer | the pass that sets the price on New York's toll roads: `none`, `ny`, `nj` or `other` (4.3, What a toll depends on) |
+| Navigation > I have a toll transponder (A-25), (407 ETR) | `TollTransponder.has`, `toll_transponder_<road id>`, no answer | whether a toll there has the fee for a car with no transponder (4.3, What a toll depends on) |
 | Navigation > Warn before a route with tolls | `TollWarning.on`, `toll_warning`, off | Start asks first on a drive with tolls: avoid them this trip or continue (4.3, Avoids, Toll warning) |
 | Map > Where the map opens | `StartView.mode`, `start_view`, `here` | the view the map starts on: `here`, `last`, `home`, `place` or `drive`, which is `here` in driving mode (4.7, Where the map opens and Driving mode) |
 | Map > Names on the map | `MapNames.mode`, `map_names`, `english_latin` | which name a road or place label shows for a Latin-script UI: English then the basemap's romanized name, English then the local name, the local name alone, or local and English (4.10, the label rules); rides `styleKey` |
@@ -2333,8 +2334,9 @@ through what the plan avoided. They apply to DRIVE.
   the period's trip toll, with its per-trip fee for a driver without a transponder beside it. A
   trip on a day no period covers gives the road no price. Before the day's first band is the
   overnight band. Saturday and Sunday are the weekend; a weekday holiday is priced as a weekday.
-  A range under 25 cents or 5 percent reads "Toll about $B". "I have a toll transponder"
-  (`TollTransponder`, off by default) drops the fee. The leaving time is now, the "Depart at"
+  A range under 25 cents or 5 percent reads "Toll about $B". `TollTransponder` holds the driver's
+  answer for each road with a fee, since each operator has its own transponder: yes drops the fee,
+  no puts it in the price, and until there is an answer it stands apart ("+ $C fee"). The leaving time is now, the "Depart at"
   time, or the "Arrive by" time less the route's time (`DepartPick.timed`), and never before now.
   The toll is worked out off the main thread once per route, file and picked time
   (`TollFile.generation`, a `StateFlow`: a worker loads the file, and snapshot state first made
@@ -2381,10 +2383,9 @@ through what the plan avoided. They apply to DRIVE.
   distance part the units are the miles between two exits, since it charges for each stretch and
   rounds the whole; on a bridge they are 1. The gate at exit 25A has negative units, because a
   trip to or from I-88 does not pay for the miles between exits 24 and 25A.
-  A period can hold `pass_bands`, the bands of a driver with a given pass. `TollPass` (Settings >
-  Navigation > My E-ZPass) picks them: a New York E-ZPass lowers the Thruway's and the MTA's tolls,
-  a New York or New Jersey one the Port Authority's, and a pass from any other state pays the mail
-  price everywhere, as no pass does. "I have a toll transponder" does nothing here.
+  A period can hold `pass_bands`, the bands of a driver with a given pass. `TollPass` picks them: a
+  New York E-ZPass lowers the Thruway's and the MTA's tolls, a New York or New Jersey one the Port
+  Authority's, and a pass from any other state pays the mail price everywhere, as no pass does.
   Priced for a car: the Thruway from Woodbury to Pennsylvania with the Berkshire spur, its fixed
   tolls (Harriman, Yonkers, New Rochelle, the Grand Island bridges, the Mario Cuomo Bridge), the
   Port Authority's six crossings into New York, with their peak hours, and the MTA's nine bridges
@@ -2395,7 +2396,17 @@ through what the plan avoided. They apply to DRIVE.
   ways into Manhattan's congestion zone. A route through one, or through a road whose rates have
   ended, makes `TollPrice.complete` false, and the row says "Toll at least $B" when it has another
   price to show. With no other price it stays "May have tolls".
-  US dollars read "US$7.25" (`formatUsd`) and stand after the Canadian ones, never added to them.
+  A toll stays in the currency its road bills (`formatToll`): "US$7.25" beside "$4.40", or "$7.25"
+  beside "CA$4.40" on a phone set to the United States. US dollars stand after the Canadian ones,
+  never added to them.
+- What a toll depends on (`TollQuestionGate`). When directions open for a drive and a route's toll
+  depends on something only the driver knows, Vela asks, over the chooser: "Do you have an E-ZPass?"
+  (No; Yes, from New York; Yes, from New Jersey; Yes, from another state) when a `TollCharge` is
+  `byPass`, or "Do you have a transponder for A-25?" for a road with a fee. All the routes shown
+  count, one question at a time (`TollQuestion.next`). The answer is kept, the prices follow it at
+  once, and it is not asked again; Settings > Navigation has the same choices. "Not now" shows the
+  price of a car with none and asks again after Vela is next opened. Nothing is asked with Avoid
+  tolls on, or on a one-tap Start, which is on its way to the drive. Android Auto does not ask.
 - Toll warning (`TollWarning`, off by default, issue #909). Start in either chooser goes through
   `tollCheckedStart`. It asks first when `TollWarning.shouldAsk` holds: the setting is on, the
   trip is a drive, the Avoid tolls chip is off, and the active route has `Route.tolls`

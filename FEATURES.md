@@ -177,10 +177,12 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   are a file Vela downloads and a weekly job refreshes; a rate that is not refreshed lapses instead
   of showing an old price.
 - A route on the New York State Thruway, or over New York City's toll bridges and tunnels, shows the
-  toll for a car in US dollars, at the 2026 and 2027 rates and the hour's price. "My E-ZPass" picks
-  the price of a New York or New Jersey pass; without one it is the price billed by mail. It says
+  toll for a car in US dollars, at the 2026 and 2027 rates and the hour's price. It says
   "Toll at least" when the route also drives a toll road Vela has no price for, such as the New
   Jersey Turnpike or Manhattan's congestion zone.
+- When a toll depends on the driver's E-ZPass or transponder, Vela asks once, when directions first
+  need it ("Do you have an E-ZPass?"), and from then on shows the price that driver pays. Settings
+  can change the answer.
 - "Warn before a route with tolls" (off by default): Start on a drive marked "May have tolls" or
   with a toll price asks first. "Avoid tolls this trip" plans the trip again without them and
   leaves the saved Avoid tolls choice alone; Continue starts the drive. A drive started from

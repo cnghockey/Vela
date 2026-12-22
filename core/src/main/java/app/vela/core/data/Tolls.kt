@@ -22,14 +22,17 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** A toll a route pays: [cents] to [maxCents] of [currency] for a two-axle car, and [feeCents] more
- *  for a driver with no transponder. */
+/** A toll a route pays on the road [roadId]: [cents] to [maxCents] of [currency] for a two-axle car,
+ *  and [feeCents] more for a driver with no transponder. [byPass] when another E-ZPass has another
+ *  price there. */
 data class TollCharge(
     val name: String,
     val cents: Int,
     val feeCents: Int,
     val maxCents: Int = cents,
     val currency: String = "CAD",
+    val roadId: String = "",
+    val byPass: Boolean = false,
 )
 
 /** What a route's tolls come to: the [charges] the toll files price. Not [complete] when the route
@@ -208,6 +211,7 @@ object Tolls {
             var low = 0.0
             var high = 0.0
             var fee = 0
+            var byPass = false
             for (x in passed) {
                 val entry = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs + (x.run.startM / totalM * durationS * 1000.0).toLong()), zone)
                 val p = period(entry.toLocalDate()) ?: return null
@@ -215,8 +219,9 @@ object Tolls {
                 low += x.units * min + p.tripCents
                 high += x.units * max + p.tripCents
                 fee += p.feeCents
+                byPass = byPass || p.passBands.isNotEmpty()
             }
-            return TollCharge(name, low.roundToInt().coerceAtLeast(0), fee, high.roundToInt().coerceAtLeast(0), currency)
+            return TollCharge(name, low.roundToInt().coerceAtLeast(0), fee, high.roundToInt().coerceAtLeast(0), currency, id, byPass)
         }
 
         companion object {

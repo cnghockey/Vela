@@ -127,18 +127,16 @@ fun spokenDuration(seconds: Double, locale: Locale = AppLocale.effective()): Str
     }
 }
 
-/** [cents] as Canadian dollars in the app language: "$4.40", or "4,40 $" in French. */
-fun formatCad(cents: Int): String {
-    val locale = if (AppLocale.effective().language == "fr") Locale.CANADA_FRENCH else Locale.CANADA
-    return java.text.NumberFormat.getCurrencyInstance(locale).format(cents / 100.0)
-}
-
-/** [cents] as US dollars as a Canadian reads them: "US$7.25", or "7,25 $ US" in French. */
-fun formatUsd(cents: Int): String {
+/** [cents] of a toll in [currency], the one the road bills in, "CAD" or "USD". A phone set to the
+ *  United States ([us]) reads its own dollar as "$7.25" and the other as "CA$7.25"; any other phone
+ *  reads "US$7.25" and "$7.25". French puts them after: "7,25 $ US". The place is written here: the
+ *  platform's own currency format names it on some versions and not on others. */
+fun formatToll(cents: Int, currency: String, us: Boolean = Units.region == "US"): String {
     val french = AppLocale.effective().language == "fr"
     val amount = java.text.NumberFormat.getNumberInstance(if (french) Locale.CANADA_FRENCH else Locale.CANADA)
         .apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(cents / 100.0)
-    return if (french) "$amount\u00a0$\u00a0US" else "US$$amount"
+    val place = if (currency == (if (us) "USD" else "CAD")) "" else currency.take(2)
+    return if (french) "$amount $ $place".trimEnd().replace(' ', '\u00a0') else "$place$$amount"
 }
 
 /** Current speed as a (value, unit) pair for the speedometer, e.g. (65, "mph") —
