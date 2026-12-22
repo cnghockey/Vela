@@ -10,6 +10,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -219,10 +220,42 @@ object RoadEventFeeds {
         return out.ifEmpty { null }
     }
 
+    /** The hours of a work whose text starts with "Nightly" or "Daily": from the hour its first
+     *  shift starts to the hour its last one ends, on every day between. Null for any other. */
+    internal fun shiftHours(text: String, fromMs: Long?, untilMs: Long?): Map<DayOfWeek, List<IntRange>>? {
+        if (fromMs == null || untilMs == null) return null
+        fun minute(ms: Long) = Instant.ofEpochMilli(ms).atZone(TORONTO).let { it.hour * 60 + it.minute }
+        val from = minute(fromMs); val until = minute(untilMs)
+        val shift = when {
+            // Some are entered with a morning start. Night work it still is: 19:00 is the earliest seen.
+            text.startsWith("Nightly", true) -> (if (from in 6 * 60 until 19 * 60) 19 * 60 else from).let { it..(if (until > it) until else until + 24 * 60) }
+            // "Daily" from 23:00 to 23:59 is not a day's shift: such a one counts at any hour.
+            text.startsWith("Daily", true) && until - from >= 2 * 60 -> from..until
+            else -> return null
+        }
+        return DayOfWeek.entries.associateWith { listOf(shift) }
+    }
+
+    /** The QEW's signs name a city and not a compass point, and it bends round Lake Ontario: toward
+     *  Toronto it runs north from Fort Erie, west from St. Catharines, and north again from Hamilton. */
+    private fun ontarioDirection(s: String, at: LatLng): Set<Compass> {
+        val north = at.lat > 43.26 || at.lng > -79.16
+        return when (s.lowercase()) {
+            "toronto bound" -> setOf(if (north) Compass.NORTH else Compass.WEST)
+            "fort erie bound" -> setOf(if (north) Compass.SOUTH else Compass.EAST)
+            else -> direction(s)
+        }
+    }
+
+    private val PART_OF_THE_ROAD = Regex("\\b(express|collectors?)\\b", RegexOption.IGNORE_CASE)
+    private val UPKEEP = Regex("\\b(maintenance|construction)\\b", RegexOption.IGNORE_CASE)
+    private val HIGHWAY = Regex("^HWY \\d+[A-Z]?\\b")
+
     /**
      * 511 Ontario's events: the province's highways, with their works, closures and incidents. A
-     * place is a line, two ends or one point. What is on a ramp or a shoulder is left out, and a
-     * closure of the express or the collector lanes is told as road work: the others are open.
+     * place is a line, two ends or one point. What is on a ramp, a shoulder or the transfer between
+     * the express and the collector lanes is left out, and a closure of only one of those two is
+     * told as road work: the other is open.
      */
     fun parseOntario(body: String): List<RoadEvent> {
         val all = runCatching { json.parseToJsonElement(body.removePrefix("\uFEFF")) as? JsonArray }.getOrNull().orEmpty()
@@ -230,26 +263,28 @@ object RoadEventFeeds {
             val e = el as? JsonObject ?: return@mapNotNull null
             fun num(k: String) = (e[k] as? JsonPrimitive)?.doubleOrNull
             val lanes = e.str("LanesAffected").lowercase()
-            val about = e.str("Description") + " " + lanes
-            if (RAMP.containsMatchIn(about) || ("shoulder" in lanes && "lane" !in lanes)) return@mapNotNull null
-            val full = (e["IsFullClosure"] as? JsonPrimitive)?.booleanOrNull == true
-            val part = Regex("\\b(express|collectors?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(about)
+            val text = e.str("Description")
+            if (RAMP.containsMatchIn(text) || " transfer at " in text.lowercase() || ("shoulder" in lanes && "lane" !in lanes)) return@mapNotNull null
+            val full = (e["IsFullClosure"] as? JsonPrimitive)?.booleanOrNull == true || "all lanes closed" in text.lowercase()
             val kind = when (e.str("EventType")) {
-                "roadwork" -> if (full && !part) RoadEventKind.CLOSURE else RoadEventKind.WORK
-                "closures" -> if (full && !part) RoadEventKind.CLOSURE else RoadEventKind.RESTRICTION
-                "accidentsAndIncidents" -> if (full && !part) RoadEventKind.CLOSURE else RoadEventKind.INCIDENT
+                "roadwork" -> RoadEventKind.WORK
+                "closures" -> RoadEventKind.RESTRICTION
+                "accidentsAndIncidents" -> if (UPKEEP.containsMatchIn(text)) RoadEventKind.WORK else RoadEventKind.INCIDENT
                 else -> return@mapNotNull null
-            }
+            }.let { if (full && !PART_OF_THE_ROAD.containsMatchIn(text)) RoadEventKind.CLOSURE else it }
             val drawn = e.str("EncodedPolyline").takeIf { it.isNotEmpty() }
                 ?.let { runCatching { app.vela.core.data.google.PolylineCodec.decode(it) }.getOrNull() }.orEmpty()
             val ends = listOfNotNull(point(num("Latitude"), num("Longitude")), point(num("LatitudeSecondary"), num("LongitudeSecondary")))
             val line = if (drawn.size > 1) drawn else ends
             if (line.isEmpty()) return@mapNotNull null
+            val from = num("StartDate")?.let { (it * 1000).toLong() }
+            val until = num("PlannedEndDate")?.let { (it * 1000).toLong() }
+            // "HWY 403 HAMILTON" is the 403: the city tells it from another stretch of it.
+            val road = e.str("RoadwayName").let { HIGHWAY.find(it)?.value ?: it }
             RoadEvent(
-                kind, line, direction(e.str("DirectionOfTravel")),
-                fromMs = num("StartDate")?.let { (it * 1000).toLong() }, untilMs = num("PlannedEndDate")?.let { (it * 1000).toLong() },
-                hours = weekHours(e.str("Comment")), zone = TORONTO,
-                endsOnly = drawn.size < 2 && line.size > 1, roads = listOf(e.str("RoadwayName")).filter { it.isNotEmpty() },
+                kind, line, ontarioDirection(e.str("DirectionOfTravel"), line[0]), from, until,
+                hours = weekHours(e.str("Comment")) ?: shiftHours(text, from, until), zone = TORONTO,
+                endsOnly = drawn.size < 2 && line.size > 1, roads = listOf(road).filter { it.isNotEmpty() },
             )
         }
     }

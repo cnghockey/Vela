@@ -218,14 +218,67 @@ class RoadEventFeedsTest {
         assertEquals(listOf(1439..1740), all[DayOfWeek.SUNDAY])
         assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), RoadEventFeeds.weekHours("Mon, Wed: 9:00-15:00")!!.keys)
         assertEquals(null, RoadEventFeeds.weekHours("May 03, 2024 - May 10, 2024"))
-        assertEquals(null, ontario("Detailed closure information is as follows: Sun-Thurs: 21:00-06:00, Some lanes may be open during this period. Fri: 21:00-08:00, " to "").single().hours)
+    }
+
+    // The live file has no comment at all: the text says "Nightly" or "Daily", and the hours are
+    // those of the first start and the last end.
+    private val noComment = "\"Comment\":\"Detailed closure information is as follows: Sun-Thurs: 21:00-06:00, Some lanes may be open during this period. Fri: 21:00-08:00, Some lanes may be open during this period. Nearby ramps may be affected.\"" to "\"Comment\":null"
+
+    private fun ontarioWork(from: Long, until: Long, vararg change: Pair<String, String>): RoadEvent =
+        ontario(noComment, "1745802000" to "${from / 1000}", "1746262800" to "${until / 1000}", *change).single()
+
+    @Test fun `Ontario night work is not told at noon`() {
+        val z = "America/Toronto"
+        val e = ontarioWork(ms(z, 2026, 12, 20, 22), ms(z, 2026, 12, 24, 6))
+        assertFalse(QuebecRoadEvents.inForce(e, ms(z, 2026, 12, 22, 12, 30)))
+        assertTrue(QuebecRoadEvents.inForce(e, ms(z, 2026, 12, 22, 23)))
+        assertTrue(QuebecRoadEvents.inForce(e, ms(z, 2026, 12, 23, 5)))
+        assertFalse("its last night is over", QuebecRoadEvents.inForce(e, ms(z, 2026, 12, 24, 23)))
+        val afterMidnight = ontarioWork(ms(z, 2026, 12, 21, 0), ms(z, 2026, 12, 23, 5))
+        assertTrue(QuebecRoadEvents.inForce(afterMidnight, ms(z, 2026, 12, 22, 3)))
+        assertFalse(QuebecRoadEvents.inForce(afterMidnight, ms(z, 2026, 12, 22, 22)))
+        val morningStart = ontarioWork(ms(z, 2026, 12, 21, 9), ms(z, 2026, 12, 23, 3))
+        assertFalse(QuebecRoadEvents.inForce(morningStart, ms(z, 2026, 12, 22, 12)))
+        assertTrue(QuebecRoadEvents.inForce(morningStart, ms(z, 2026, 12, 22, 21)))
+    }
+
+    @Test fun `Ontario day work is not told at night, and other work is told at any hour`() {
+        val z = "America/Toronto"
+        val daily = "Nightly Closure-Construction" to "Daily Moving Maintenance Closure"
+        val e = ontarioWork(ms(z, 2026, 12, 21, 9), ms(z, 2026, 12, 24, 16), daily)
+        assertTrue(QuebecRoadEvents.inForce(e, ms(z, 2026, 12, 22, 12)))
+        assertFalse(QuebecRoadEvents.inForce(e, ms(z, 2026, 12, 22, 22)))
+        // Summer to winter: 7:00 in July stays 7:00 in December.
+        val long = ontarioWork(ms(z, 2026, 7, 27, 7), ms(z, 2026, 12, 31, 19), daily)
+        assertFalse(QuebecRoadEvents.inForce(long, ms(z, 2026, 12, 22, 6, 30)))
+        assertTrue(QuebecRoadEvents.inForce(long, ms(z, 2026, 12, 22, 7, 30)))
+        assertEquals(null, ontarioWork(ms(z, 2026, 10, 4, 23), ms(z, 2026, 12, 23, 23, 59), daily).hours)
+        assertEquals(null, ontarioWork(ms(z, 2027, 1, 4, 22), ms(z, 2027, 1, 9, 5), "Nightly Closure-Construction" to "Continuous Construction").hours)
+    }
+
+    @Test fun `the QEW names a city for its direction`() {
+        fun way(to: String, lat: Double, lng: Double) = ontario("Southbound\"," to "$to Bound\",", "43.82064" to "$lat", "-79.5456" to "$lng").single().directions
+        assertEquals(setOf(Compass.NORTH), way("Toronto", 43.5243, -79.6479)) // Mississauga
+        assertEquals(setOf(Compass.SOUTH), way("Fort Erie", 43.3417, -79.8224)) // Burlington
+        assertEquals(setOf(Compass.WEST), way("Toronto", 43.1700, -79.2500)) // St. Catharines
+        assertEquals(setOf(Compass.EAST), way("Fort Erie", 43.1700, -79.2500))
+        assertEquals(setOf(Compass.NORTH), way("Toronto", 43.1518, -79.1498)) // Niagara
+    }
+
+    @Test fun `an Ontario highway with a city in its name, a transfer lane, and upkeep among the incidents`() {
+        assertEquals(listOf("HWY 403"), ontario("\"HWY 400\"" to "\"HWY 403 HAMILTON\"").single().roads)
+        assertEquals(listOf("HWY 7A"), ontario("\"HWY 400\"" to "\"HWY 7A\"").single().roads)
+        assertTrue(ontario("Southbound between" to "Southbound Transfer at DIXIE ROAD between").isEmpty())
+        val incident = "roadwork" to "accidentsAndIncidents"
+        assertEquals(RoadEventKind.WORK, ontario(incident, "Nightly Closure-Construction" to "Highway Maintenance").single().kind)
+        assertEquals(RoadEventKind.CLOSURE, ontario("roadwork" to "closures", "HIGHWAY 7." to "HIGHWAY 7. All lanes closed.").single().kind)
     }
 
     @Test fun `an Ontario closure is one only when the whole road is shut`() {
         val shut = "\"IsFullClosure\":false" to "\"IsFullClosure\":true"
         assertEquals(RoadEventKind.CLOSURE, ontario(shut).single().kind)
         assertEquals("the collectors are open", RoadEventKind.WORK, ontario(shut, "Southbound between" to "Southbound Express between").single().kind)
-        assertEquals(RoadEventKind.INCIDENT, ontario("roadwork" to "accidentsAndIncidents").single().kind)
+        assertEquals(RoadEventKind.INCIDENT, ontario("roadwork" to "accidentsAndIncidents", "Nightly Closure-Construction" to "Disabled Vehicle").single().kind)
         assertEquals(RoadEventKind.RESTRICTION, ontario("roadwork" to "closures").single().kind)
         assertTrue(ontario("Southbound between" to "Southbound off-ramp at").isEmpty())
         assertTrue(ontario("4 Alternating Lane(s)" to "Right shoulder").isEmpty())
