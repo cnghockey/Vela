@@ -720,6 +720,10 @@ OkHttp (no GREASE, ECH or ALPS)
   and Street View thumbnails reuse the disk cache across opens instead of refetching every tap.
 - Redirects are followed, and the reply's `request` is the last hop's, as OkHttp reports it, so
   `GoogleRefusal` (4.1) sees a reply that landed on the sorry page or the consent wall.
+- A Cronet request with no progress for 4 s (`StallGuard`, dial `cronetStallMs`) is canceled and
+  OkHttp carries it in what is left of the call's 12 s. Google requests then go over OkHttp for
+  1 minute, 5 after a second stall in a row and 30 after a third; an answer over Cronet starts the
+  count again.
 
 #### WebViews
 
@@ -12775,6 +12779,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `crawlRecheckSec` | 45 (`CRAWL_RECHECK_INTERVAL_MS`) | 20 to 120, not over `recheckSec` | remote+adb | `RecheckDials.kt` | re-check interval while the car crawls |
 | `crawlResetSec` | 120 (`CRAWL_RESET_MS`) | 30 to 600 | remote+adb | `RecheckDials.kt` | a crawl this long over starts the count again |
 | `crawlTries` | 4 (`CRAWL_FAST_TRIES`) | 0 to 10 | remote+adb | `RecheckDials.kt` | early re-checks per crawl; 0 turns the crawl watch off |
+| `cronetStallMs` | 4000 (`StallGuard.STALL_MS`) | 1000 to 60000 | remote+adb | `CronetTransport.kt` | how long a Cronet request may go without progress before OkHttp carries it (3.6) |
 | `deadLinkPhoneFirst` | 1 | switch | remote+adb | `GoogleMapsDataSource.kt` | planning a route while Vela's requests are failing with nothing answered since (`NetHealth.linkDown`, 7.4) takes the reroute's phone-first path where a downloaded region covers the trip (4.1); 0 waits out the open router's tries |
 | `deadLinkSearchMs` | 2500 (`DEAD_LINK_SEARCH_MS`) | 1000 to 12000, 0 off | remote+adb | `MapViewModel.kt` | how long of a search's wait for Google Vela's requests must be failing before it answers from the downloaded places (7.4); 0 waits out the call timeout |
 | `degradedRecheckSec` | 20 | 10 to 120, never over recheckSec | remote+adb | `RecheckDials.kt` | re-check interval while the route is degraded or off Google's line (the fast heal) |
