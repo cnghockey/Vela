@@ -243,8 +243,9 @@ object RoadReports {
  * they just passed is still there. Pure, so the awkward cases are unit-tested.
  */
 object RoadReportAlerts {
-    /** A report on the route, [atM] meters along it. */
-    data class OnRoute(val report: RoadReport, val atM: Double)
+    /** A report on the route, [atM] meters along it. [zoneKm] over 0: only a stretch that long,
+     *  which starts at [atM], may be announced ([app.vela.core.nav.RadarZones]). */
+    data class OnRoute(val report: RoadReport, val atM: Double, val zoneKm: Int = 0)
 
     /** How far from the route's line a report may be and still count as on it. Tighter than a
      *  work zone's 40 m: a report on the other side of a divided road should not count. */
@@ -285,7 +286,7 @@ object RoadReportAlerts {
         for ((i, o) in items.withIndex()) {
             if (o.report.id in announced) continue
             val ahead = o.atM - traveledM
-            if (ahead <= 0.0 || ahead > leadM(speedMps)) continue
+            if (ahead <= 0.0 || ahead > (if (o.zoneKm > 0) CameraAlerts.leadDistanceM(speedMps) else leadM(speedMps))) continue
             if (ahead < bestAhead) { bestAhead = ahead; best = i }
         }
         return best
@@ -293,10 +294,11 @@ object RoadReportAlerts {
 
     /** The index of the report to ask about now, or null: one the car passed between
      *  [ASK_FROM_M] and [ASK_UNTIL_M] ago, not asked yet, and not the driver's own ([own] is the
-     *  driver's public key). [asked] holds report ids. */
+     *  driver's public key) or one announced as a zone, whose question would give its spot.
+     *  [asked] holds report ids. */
     fun toAsk(items: List<OnRoute>, traveledM: Double, asked: Set<String>, own: String?): Int? {
         for ((i, o) in items.withIndex()) {
-            if (o.report.id in asked || o.report.pubkey == own) continue
+            if (o.report.id in asked || o.report.pubkey == own || o.zoneKm > 0) continue
             val past = traveledM - o.atM
             if (past in ASK_FROM_M..ASK_UNTIL_M) return i
         }

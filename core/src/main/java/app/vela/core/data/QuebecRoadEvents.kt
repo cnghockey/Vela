@@ -24,7 +24,7 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /** What a road event is, for the words of the alert. */
-enum class RoadEventKind { PHOTO_RADAR, WORK, CLOSURE, RESTRICTION }
+enum class RoadEventKind { PHOTO_RADAR, WORK, CLOSURE, RESTRICTION, INCIDENT }
 
 /** A direction of travel, as a compass point. */
 enum class Compass(val deg: Double) { NORTH(0.0), EAST(90.0), SOUTH(180.0), WEST(270.0) }
@@ -33,10 +33,15 @@ enum class Compass(val deg: Double) { NORTH(0.0), EAST(90.0), SOUTH(180.0), WEST
 enum class Schedule { ALWAYS, WEEKDAYS, WEEKEND }
 
 /**
- * One thing on a Quebec road from the transport ministry's open data: a photo radar site, a work
- * zone, a closure or another restriction. [line] is the road it sits on (one point for a radar).
+ * One thing on a road from an agency's open data: a photo radar site, a work zone, a closure, an
+ * incident or another restriction. [line] is the road it sits on (one point for a radar).
  * [directions] are the directions of travel it applies to; empty means every direction or none
- * stated. [fromMs] and [untilMs] bound when it is in force, null when the data gives no date.
+ * stated. [fromMs] and [untilMs] bound when it is in force, null when the data gives no date;
+ * [hours] are the minutes of each weekday it holds, null for the whole week, on [zone]'s clock; a
+ * range past 1440 runs into the next day.
+ * [endsOnly]: [line] is the two ends of the stretch and not the road between them. [oneWay]: the
+ * line runs the way its traffic does. [roads] are the names or numbers the data gives the road, to
+ * tell it from one that crosses it or runs beside it.
  */
 data class RoadEvent(
     val kind: RoadEventKind,
@@ -45,6 +50,11 @@ data class RoadEvent(
     val fromMs: Long? = null,
     val untilMs: Long? = null,
     val schedule: Schedule = Schedule.ALWAYS,
+    val hours: Map<DayOfWeek, List<IntRange>>? = null,
+    val zone: ZoneId = QuebecRoadEvents.ZONE,
+    val endsOnly: Boolean = false,
+    val oneWay: Boolean = false,
+    val roads: List<String> = emptyList(),
 )
 
 /**
@@ -180,10 +190,16 @@ object QuebecRoadEvents {
      * weekend, says no. The weekend rule runs from Friday 17:00 to Monday 06:00, wider than a
      * weekend on purpose: a warning that comes a little early beats a closure that is missed.
      */
-    fun inForce(e: RoadEvent, nowMs: Long, zone: ZoneId = ZONE): Boolean {
+    fun inForce(e: RoadEvent, nowMs: Long, zone: ZoneId = e.zone): Boolean {
         if (e.fromMs != null && nowMs < e.fromMs) return false
         if (e.untilMs != null && nowMs > e.untilMs) return false
         val t = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMs), zone)
+        if (e.hours != null) {
+            val min = t.hour * 60 + t.minute
+            // A night shift belongs to the day it starts on, and ends past minute 1440.
+            val on = e.hours[t.dayOfWeek].orEmpty().any { min in it } || e.hours[t.dayOfWeek.minus(1)].orEmpty().any { min + 24 * 60 in it }
+            if (!on) return false
+        }
         return when (e.schedule) {
             Schedule.ALWAYS -> true
             Schedule.WEEKDAYS -> t.dayOfWeek in DayOfWeek.MONDAY..DayOfWeek.FRIDAY
@@ -270,29 +286,74 @@ object RoadEventAlerts {
     /** How far off the driver's heading an event's direction may be and still apply. */
     const val DIRECTION_TOLERANCE_DEG = 100.0
 
+    /** The same for an event that is only a point or two ends, which no line keeps apart from a
+     *  road that crosses there: under a right angle. */
+    const val POINT_TOLERANCE_DEG = 75.0
+
     /** A work zone or a closure is announced this many seconds ahead, between these distances. */
     const val ROAD_LEAD_SECONDS = 45.0
     const val ROAD_MIN_LEAD_M = 500.0
     const val ROAD_MAX_LEAD_M = 2_500.0
 
     /** The in-force events of [events] that lie on [route] and apply to the way the route runs, in
-     *  order along it. */
-    fun onRoute(route: List<LatLng>, events: List<RoadEvent>, nowMs: Long, zone: ZoneId = QuebecRoadEvents.ZONE): List<OnRoute> {
+     *  order along it. [roadAt] tells the name and the number of the road the route is on at a
+     *  distance along it, for the events that name theirs. */
+    fun onRoute(route: List<LatLng>, events: List<RoadEvent>, nowMs: Long, roadAt: (Double) -> Pair<String?, String?> = { null to null }): List<OnRoute> {
         if (route.size < 2) return emptyList()
-        val cum = RouteProjection.cumulative(route)
+        val routeCum = RouteProjection.cumulative(route)
         val pad = 0.001
         val minLat = route.minOf { it.lat } - pad; val maxLat = route.maxOf { it.lat } + pad
         val minLng = route.minOf { it.lng } - pad; val maxLng = route.maxOf { it.lng } + pad
         val found = ArrayList<OnRoute>()
         for (e in events) {
-            if (e.line.isEmpty() || !QuebecRoadEvents.inForce(e, nowMs, zone)) continue
+            if (e.line.isEmpty() || !QuebecRoadEvents.inForce(e, nowMs)) continue
             if (e.line.none { it.lat in minLat..maxLat && it.lng in minLng..maxLng } && !crossesBox(e.line, minLat, maxLat, minLng, maxLng)) continue
-            val (at, end) = RouteOverlap.runsAlong(route, cum, e.line) ?: continue
-            val travel = RouteProjection.bearingAt(route, cum, at)
-            if (e.directions.isNotEmpty() && e.directions.none { angleBetween(travel, it.deg) <= DIRECTION_TOLERANCE_DEG }) continue
+            val (part, cum) = stretch(route, routeCum, e.line) ?: continue
+            val (at, end) = (if (e.endsOnly) bothEnds(part, cum, e.line) else RouteOverlap.runsAlong(part, cum, e.line)) ?: continue
+            val travel = RouteProjection.bearingAt(part, cum, at)
+            val point = e.kind != RoadEventKind.PHOTO_RADAR && (e.endsOnly || e.line.size == 1)
+            val tolerance = if (point) POINT_TOLERANCE_DEG else DIRECTION_TOLERANCE_DEG
+            if (e.directions.isNotEmpty() && e.directions.none { angleBetween(travel, it.deg) <= tolerance }) continue
+            if (e.oneWay && lineRunsBack(part, cum, e.line)) continue
+            if (e.roads.isNotEmpty()) {
+                // The road at its middle: at its start the route may only be turning onto it.
+                val (name, ref) = roadAt((at + end) / 2)
+                // When the route's road has no name, a line or a direction is enough to go by, but
+                // not for a closure: a wrong one is worse than none.
+                val unknown = e.kind != RoadEventKind.CLOSURE && (e.directions.isNotEmpty() || e.line.size > 1)
+                if (!(RoadNames.same(e.roads, name, ref) ?: unknown)) continue
+            }
             found += OnRoute(e.kind, at, end - at)
         }
         return merge(found.sortedBy { it.atM })
+    }
+
+    /** The part of [route] around [line], with its meters, or null when the route does not come
+     *  near it. A long route has thousands of points and a file thousands of events. */
+    private fun stretch(route: List<LatLng>, cum: DoubleArray, line: List<LatLng>): Pair<List<LatLng>, DoubleArray>? {
+        val pad = 0.001
+        val minLat = line.minOf { it.lat } - pad; val maxLat = line.maxOf { it.lat } + pad
+        val minLng = line.minOf { it.lng } - pad; val maxLng = line.maxOf { it.lng } + pad
+        var first = -1; var last = -1
+        for (i in 0 until route.size - 1) {
+            val a = route[i]; val b = route[i + 1]
+            if (maxOf(a.lat, b.lat) < minLat || minOf(a.lat, b.lat) > maxLat || maxOf(a.lng, b.lng) < minLng || minOf(a.lng, b.lng) > maxLng) continue
+            if (first < 0) first = i
+            last = i
+        }
+        return if (first < 0) null else route.subList(first, last + 2) to cum.copyOfRange(first, last + 2)
+    }
+
+    /** The stretch between the ends in [line], when every one of them is on [route]. */
+    private fun bothEnds(route: List<LatLng>, cum: DoubleArray, line: List<LatLng>): Pair<Double, Double>? {
+        val at = line.map { RouteProjection.alongMeters(route, cum, it, RouteOverlap.MAX_OFF_M) ?: return null }
+        return at.min() to at.max()
+    }
+
+    /** True when [line] runs against the way [route] goes: its first point comes later along it. */
+    private fun lineRunsBack(route: List<LatLng>, cum: DoubleArray, line: List<LatLng>): Boolean {
+        val on = RouteOverlap.densify(line).mapNotNull { RouteProjection.alongMeters(route, cum, it, RouteOverlap.MAX_OFF_M) }
+        return on.size > 1 && on.last() < on.first()
     }
 
     private fun merge(sorted: List<OnRoute>): List<OnRoute> {

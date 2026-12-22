@@ -2874,7 +2874,7 @@ class CarMapRenderer(
                     loadedCams = bridgedCams
                     camsDone = true
                 } else if (covered) {
-                    loadedCams = withContext(Dispatchers.Default) { app.vela.data.RoadFeatures.camerasAlong(poly, 150.0) }.map { it.loc }
+                    loadedCams = withContext(Dispatchers.Default) { app.vela.data.RoadFeatures.camerasAlong(poly, 150.0).map { it.loc }.filter { app.vela.ui.RadarLaw.showsSpot(it) } }
                     camsDone = true
                 } else {
                     val hasRegion = runCatching { app.vela.data.RoadFeatures.hasRegion(carContext, manifestUrl, f.lat, f.lng) }.getOrDefault(false)
@@ -2885,7 +2885,7 @@ class CarMapRenderer(
                             }
                         }.getOrNull()
                         if (cams != null) {
-                            loadedCams = cams.map { it.loc }
+                            loadedCams = withContext(Dispatchers.Default) { cams.map { it.loc }.filter { app.vela.ui.RadarLaw.showsSpot(it) } }
                             camsDone = true
                         }
                     }

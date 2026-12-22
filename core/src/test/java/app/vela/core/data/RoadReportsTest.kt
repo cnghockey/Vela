@@ -206,4 +206,14 @@ class RoadReportsTest {
         assertNull(RoadReportAlerts.toAsk(items, 1300.0, setOf("b"), own = "me"))
         assertNull(RoadReportAlerts.toAsk(items, 1900.0, emptySet(), own = "me")) // 700 m past
     }
+
+    @Test
+    fun aReportAnnouncedAsAZoneGetsTheCameraLeadAndNoQuestion() {
+        val r = RoadReport("z", "pk", RoadReportType.POLICE, LatLng(48.0, 2.0), 0L, 0L)
+        val items = listOf(RoadReportAlerts.OnRoute(r, 1000.0, zoneKm = 2))
+        assertNull(RoadReportAlerts.due(items, 500.0, 25.0, emptySet())) // 500 m ahead, lead 300 m
+        assertEquals(0, RoadReportAlerts.due(items, 750.0, 25.0, emptySet()))
+        assertNull(RoadReportAlerts.toAsk(items, 1100.0, emptySet(), null))
+        assertEquals(0, RoadReportAlerts.toAsk(listOf(items[0].copy(zoneKm = 0)), 1100.0, emptySet(), null))
+    }
 }

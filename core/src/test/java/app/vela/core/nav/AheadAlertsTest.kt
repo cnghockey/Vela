@@ -80,7 +80,7 @@ class AheadAlertsTest {
     @Test fun `a speed camera ahead is announced once`() {
         val rig = Rig(cams = listOf(north(500.0)))
         for (i in 0..60) rig.feed(i, fix(i), AheadAlerts.Mode.FREE, cameras)
-        assertEquals(listOf(AheadAlerts.Alert.SpeedCamera), rig.fired.map { it.second })
+        assertEquals(listOf(AheadAlerts.Alert.SpeedCamera()), rig.fired.map { it.second })
     }
 
     @Test fun `nothing is looked for when the camera alerts are off`() {
@@ -270,5 +270,12 @@ class AheadAlertsTest {
     private fun <T> assertNotNullAndGet(v: T?): T {
         assertNotNull(v)
         return v!!
+    }
+
+    @Test fun `a camera whose spot may not be given is announced with its zone`() {
+        val a = AheadAlerts()
+        val scan = a.onFix(fix(0), AheadAlerts.Mode.FREE, cameras).scan!!
+        a.scanned(scan, listOf("cam" to 120.0), emptyList(), fix(0).nowMs, zoneKm = mapOf("cam" to 2))
+        assertEquals(listOf(AheadAlerts.Alert.SpeedCamera(2)), a.onFix(fix(1), AheadAlerts.Mode.FREE, cameras).alerts)
     }
 }

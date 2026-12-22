@@ -17,6 +17,7 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -264,7 +265,7 @@ internal class NavController(
                     lastRecordedRoute = null
                     lastTripRoute = null
                     clearNavRouteControls()
-                    routeCamMeters = emptyList(); routeCamKey = null; spokenCams = emptySet()
+                    routeCams = emptyList(); routeCamKey = null; spokenCams = emptySet()
                     app.vela.car.CarBridge.clear()
                     clearRouteFlock()
                     clearRouteBridges()
@@ -1477,7 +1478,7 @@ internal class NavController(
     // indices already announced. Keyed like the controls corridor fetch so a same-course heal does
     // not refetch or re-arm warnings the driver already heard.
     private var routeCamKey: String? = null
-    private var routeCamMeters: List<Double> = emptyList()
+    private var routeCams: List<app.vela.core.nav.RadarZones.Warning> = emptyList()
     private var spokenCams: Set<Int> = emptySet()
     private var routeCamJob: kotlinx.coroutines.Job? = null
 
@@ -1497,7 +1498,7 @@ internal class NavController(
 
     private fun refreshRouteSpeedCams(route: app.vela.core.model.Route) {
         if (!app.vela.ui.SpeedCams.on.value || !app.vela.ui.SpeedCamWarn.on.value) {
-            routeCamKey = null; routeCamMeters = emptyList(); spokenCams = emptySet()
+            routeCamKey = null; routeCams = emptyList(); spokenCams = emptySet()
             routeCamJob?.cancel(); routeCamJob = null
             app.vela.car.CarBridge.speedCameras.value = null to emptyList()
             return
@@ -1514,7 +1515,7 @@ internal class NavController(
         // And nothing is KNOWN on it yet: a reroute resets traveledM to 0 on the new route, so
         // the old route's distances compared against it would announce a camera you left
         // kilometers behind, every tick until the fetch lands (or forever if it fails).
-        routeCamMeters = emptyList()
+        routeCams = emptyList()
         app.vela.car.CarBridge.speedCameras.value = null to emptyList()
         routeCamJob?.cancel()
         routeCamJob = scope.launch {
@@ -1532,18 +1533,25 @@ internal class NavController(
                 android.util.Log.i("VelaSpeedCam", "route corridor camera fetch FAILED (all endpoints)")
                 return@launch
             }
-            val meters = withContext(Dispatchers.Default) {
+            // What may be said about each camera, and which ones the car's map may show
+            // (France: a danger zone and no spot; Germany and Switzerland: nothing).
+            val (warnings, shown) = withContext(Dispatchers.Default) {
                 val cum = app.vela.core.nav.RouteProjection.cumulative(poly)
-                cams.mapNotNull { app.vela.core.nav.RouteProjection.alongMeters(poly, cum, it.loc) }.sorted()
+                val roadAt = app.vela.core.data.RoadNames.along(route, cum.last())
+                val along = cams.mapNotNull { c ->
+                    val m = app.vela.core.nav.RouteProjection.alongMeters(poly, cum, c.loc) ?: return@mapNotNull null
+                    app.vela.core.nav.RadarZones.Camera(m, app.vela.ui.RadarLaw.at(c.loc), app.vela.ui.RadarLaw.motorway(roadAt(m)), "${c.loc.lat},${c.loc.lng}")
+                }
+                app.vela.core.nav.RadarZones.warnings(along) to cams.map { it.loc }.filter { app.vela.ui.RadarLaw.showsSpot(it) }
             }
             val activeRoute = navSession.state.value.route
             if (routeCamKey == key && activeRoute != null && routeCorridorKey(activeRoute.polyline, activeRoute.distanceMeters) == key) {
                 // One warning per spot: a pair of cameras covering both directions of one road
                 // is 30 m apart along the line and warned twice, a second apart.
-                routeCamMeters = app.vela.core.nav.CameraAlerts.group(meters).map { it.atM }
-                app.vela.car.CarBridge.speedCameras.value = activeRoute.polyline to cams.map { it.loc }
-                diag.record("speedcam", "${meters.size} camera(s) on route", "corridor")
-                android.util.Log.i("VelaSpeedCam", "${meters.size} camera(s) on route in ${routeCamMeters.size} spot(s)")
+                routeCams = warnings
+                app.vela.car.CarBridge.speedCameras.value = activeRoute.polyline to shown
+                diag.record("speedcam", "${warnings.size} camera warning(s) on route", "corridor")
+                android.util.Log.i("VelaSpeedCam", "${cams.size} camera(s) near the route, ${warnings.size} warning(s)")
             }
         }
     }
@@ -1796,14 +1804,14 @@ internal class NavController(
 
     /** Announce the camera coming up, once each. Timing lives in :core [CameraAlerts]. */
     private fun maybeWarnCamera(ns: app.vela.core.nav.NavSession.State) {
-        if (routeCamMeters.isEmpty()) return
+        if (routeCams.isEmpty()) return
         if (!app.vela.ui.SpeedCams.on.value || !app.vela.ui.SpeedCamWarn.on.value) return
         val i = app.vela.core.nav.CameraAlerts.due(
-            routeCamMeters, ns.nav.traveledM, (_state.value.mySpeed ?: 0f).toDouble(), spokenCams,
+            routeCams.map { it.atM }, ns.nav.traveledM, (_state.value.mySpeed ?: 0f).toDouble(), spokenCams,
         ) ?: return
         spokenCams = spokenCams + i
-        android.util.Log.i("VelaSpeedCam", "warning ${i + 1} of ${routeCamMeters.size}")
-        val msg = appContext.getString(R.string.nav_speed_camera_ahead)
+        android.util.Log.i("VelaSpeedCam", "warning ${i + 1} of ${routeCams.size}")
+        val msg = app.vela.ui.RadarLaw.message(appContext, routeCams[i].zoneKm)
         // The card as well as the voice (issue #696): a muted drive got nothing, and the map icon
         // is small at speed.
         host.flashStatus(msg, 6000L)
@@ -1896,8 +1904,8 @@ internal class NavController(
         app.vela.car.CarBridge.toast(msg)
     }
 
-    // Quebec work zones, closures and photo radar sites on the CURRENT route, ascending along-route
-    // meters, and the ones already announced. Keyed like the bridge list so a same-course heal
+    // Work zones, closures, incidents and Quebec's photo radar sites on the CURRENT route, ascending
+    // along-route meters, and the ones already announced. Keyed like the bridge list so a same-course heal
     // neither refetches nor re-arms what the driver already heard.
     private var routeEventKey: String? = null
     private var routeEvents: List<app.vela.core.data.RoadEventAlerts.OnRoute> = emptyList()
@@ -1909,17 +1917,19 @@ internal class NavController(
         routeEventKey = null; routeEvents = emptyList(); eventsAlerted = emptySet()
     }
 
-    /** Ask the ministry for its files when the route enters Quebec, keep the events that lie on
-     *  the line and run the driver's way, and ask again every [EVENTS_REFRESH_MS] for the whole
-     *  drive: a closure can start while you drive. The files are whole-province downloads, so no
-     *  position leaves the phone, and [app.vela.core.data.QuebecRoadEvents.load] reuses a file
-     *  until its own TTL runs out. */
+    /** Ask the agencies of every area the route enters, from its start to its end, for their files
+     *  (Quebec's ministry, and [app.vela.core.data.RoadEventSources] elsewhere), keep the events
+     *  that lie on the line and run the driver's way, and ask again every [EVENTS_REFRESH_MS] for
+     *  the whole drive: a closure can start while you drive, and what is held is kept when the
+     *  signal is lost at a border. The files are whole areas, so no position leaves the phone, and
+     *  a file is used until its own TTL runs out. A source that does not answer is asked again
+     *  after [EVENTS_RETRY_MS], a few times. */
     private fun refreshRouteEvents(route: app.vela.core.model.Route) {
         val works = app.vela.ui.RoadEventAlert.works.value
         val radar = app.vela.ui.RoadEventAlert.radar.value
         if (!works && !radar) { clearRouteEvents(); return }
         val poly = route.polyline
-        if (poly.size < 2 || poly.none { app.vela.core.data.QuebecRoadEvents.inQuebec(it) }) { clearRouteEvents(); return }
+        if (poly.size < 2) { clearRouteEvents(); return }
         val f = poly.first(); val l = poly.last()
         val key = String.format(
             java.util.Locale.US, "%.4f,%.4f|%.4f,%.4f|%d|%b%b",
@@ -1929,19 +1939,30 @@ internal class NavController(
         clearRouteEvents()
         routeEventKey = key
         routeEventJob = scope.launch {
+            val roadAt = withContext(Dispatchers.Default) {
+                app.vela.core.data.RoadNames.along(route, app.vela.core.nav.RouteProjection.cumulative(poly).last())
+            }
+            val inQuebec = poly.any { app.vela.core.data.QuebecRoadEvents.inQuebec(it) }
+            val sources = if (!works) emptyList() else withContext(Dispatchers.Default) { app.vela.core.data.RoadEventSources.forRoute(poly, roadAt) }
+            if (!inQuebec && sources.isEmpty()) return@launch
+            var retries = EVENTS_RETRIES
             while (routeEventKey == key) {
-                val all = withContext(Dispatchers.IO) { app.vela.core.data.QuebecRoadEvents.load(http, radars = radar, works = works) }
-                if (all == null) {
-                    android.util.Log.i("VelaRoadEvents", "ministry files fetch FAILED")
-                } else {
-                    val onRoute = withContext(Dispatchers.Default) {
-                        app.vela.core.data.RoadEventAlerts.onRoute(poly, all, System.currentTimeMillis())
-                    }
-                    if (routeEventKey != key) return@launch
-                    routeEvents = onRoute
-                    diag.record("roadevents", "${onRoute.size} road event(s) on route", "mtmd")
+                val ministry = if (!inQuebec) null else async(Dispatchers.IO) {
+                    app.vela.core.data.QuebecRoadEvents.load(http, radars = radar, works = works)
                 }
-                kotlinx.coroutines.delay(EVENTS_REFRESH_MS)
+                val others = app.vela.core.data.RoadEventSources.load(http, sources)
+                val quebec = ministry?.await()
+                val missed = others.missed + if (inQuebec && quebec == null) listOf("quebec") else emptyList()
+                val onRoute = withContext(Dispatchers.Default) {
+                    app.vela.core.data.RoadEventAlerts.onRoute(poly, quebec.orEmpty() + others.events, System.currentTimeMillis(), roadAt)
+                }
+                if (routeEventKey != key) return@launch
+                routeEvents = onRoute
+                val asked = sources.size + if (inQuebec) 1 else 0
+                diag.record("roadevents", "${onRoute.size} road event(s) on route", "$asked source(s), ${missed.size} missed")
+                android.util.Log.i("VelaRoadEvents", "${onRoute.size} on route from $asked source(s), missed: $missed")
+                val soon = missed.isNotEmpty() && retries-- > 0
+                kotlinx.coroutines.delay(if (soon) EVENTS_RETRY_MS else EVENTS_REFRESH_MS)
             }
         }
     }
@@ -1961,6 +1982,7 @@ internal class NavController(
                 app.vela.core.data.RoadEventKind.WORK -> R.string.nav_road_work_ahead
                 app.vela.core.data.RoadEventKind.CLOSURE -> R.string.nav_road_closure_ahead
                 app.vela.core.data.RoadEventKind.RESTRICTION -> R.string.nav_road_restriction_ahead
+                app.vela.core.data.RoadEventKind.INCIDENT -> R.string.nav_road_incident_ahead
             },
         )
         android.util.Log.i("VelaRoadEvents", "alert ${e.kind} ${i + 1} of ${routeEvents.size}")
@@ -2004,8 +2026,11 @@ internal class NavController(
         routeReportKey = key
         routeReportJob = scope.launch {
             val cells = withContext(Dispatchers.Default) { app.vela.core.data.RoadReports.routeCells(poly) }
+            val roadAt = withContext(Dispatchers.Default) {
+                app.vela.core.data.RoadNames.along(route, app.vela.core.nav.RouteProjection.cumulative(poly).last())
+            }
             while (routeReportKey == key) {
-                val onRoute = withContext(Dispatchers.IO) { loadRouteReports(poly, cells) }
+                val onRoute = withContext(Dispatchers.IO) { loadRouteReports(poly, cells, roadAt) }
                 if (routeReportKey != key) return@launch
                 routeReports = onRoute
                 diag.record("roadreports", "${onRoute.size} road report(s) on route", "nostr")
@@ -2016,7 +2041,9 @@ internal class NavController(
 
     /** Blocking: the reports on [poly] that show now. Only those, and their votes, have their
      *  signatures checked; a relay's other events are dropped unread. */
-    private fun loadRouteReports(poly: List<LatLng>, cells: List<String>): List<app.vela.core.data.RoadReportAlerts.OnRoute> {
+    private fun loadRouteReports(
+        poly: List<LatLng>, cells: List<String>, roadAt: (Double) -> Pair<String?, String?>,
+    ): List<app.vela.core.data.RoadReportAlerts.OnRoute> {
         if (ownReportPub == null) ownReportPub = app.vela.ui.RoadReportKey.existingPublic(appContext)
         val now = System.currentTimeMillis() / 1000
         val relays = app.vela.core.nostr.NostrRelays.DEFAULT
@@ -2026,12 +2053,29 @@ internal class NavController(
         val byId = raw.associateBy { it.id }
         val onRoute = app.vela.core.data.RoadReportAlerts.onRoute(poly, raw.mapNotNull { app.vela.core.data.RoadReports.parseReport(it) })
             .filter { o -> byId[o.report.id]?.let { app.vela.core.nostr.NostrEvent.verify(it) } == true }
+            .mapNotNull { asTheLawAllows(it, roadAt) }.sortedBy { it.atM }
         if (onRoute.isEmpty()) return emptyList()
         val votes = app.vela.core.nostr.NostrRelays.fetchTagged(
             http, relays, app.vela.core.data.RoadReports.KIND_VOTE, "e", onRoute.map { it.report.id },
         ).filter { app.vela.core.nostr.NostrEvent.verify(it) }.mapNotNull { app.vela.core.data.RoadReports.parseVote(it) }
         android.util.Log.i("VelaRoadReports", "${raw.size} in cells, ${onRoute.size} on route, ${votes.size} votes")
         return onRoute.filter { app.vela.core.data.RoadReports.visible(it.report, votes, now) }
+    }
+
+    /** A police or speed camera report as it may be announced where it is: itself, the zone around
+     *  it, or not at all ([app.vela.ui.RadarLaw]). Every other report is unchanged. */
+    private fun asTheLawAllows(
+        o: app.vela.core.data.RoadReportAlerts.OnRoute, roadAt: (Double) -> Pair<String?, String?>,
+    ): app.vela.core.data.RoadReportAlerts.OnRoute? {
+        if (!app.vela.ui.RadarLaw.covers(o.report.type)) return o
+        return when (app.vela.ui.RadarLaw.at(o.report.at)) {
+            app.vela.core.nav.RadarZones.Rule.EXACT -> o
+            app.vela.core.nav.RadarZones.Rule.SILENT -> null
+            app.vela.core.nav.RadarZones.Rule.ZONE -> {
+                val km = app.vela.core.nav.RadarZones.zoneKm(app.vela.ui.RadarLaw.motorway(roadAt(o.atM)))
+                app.vela.core.nav.RadarZones.startM(o.atM, o.report.id, km)?.let { o.copy(atM = it, zoneKm = km) }
+            }
+        }
     }
 
     /** Announce the next report on the route, once each, with how long ago it was made. */
@@ -2042,7 +2086,8 @@ internal class NavController(
         ) ?: return
         val r = routeReports[i].report
         reportsAnnounced = reportsAnnounced + r.id
-        val msg = appContext.getString(
+        val zoneKm = routeReports[i].zoneKm
+        val msg = if (zoneKm > 0) app.vela.ui.RadarLaw.message(appContext, zoneKm) else appContext.getString(
             R.string.nav_road_report_ahead,
             appContext.getString(app.vela.ui.RoadReport.label(r.type)),
             app.vela.ui.RoadReport.age(appContext, System.currentTimeMillis() / 1000 - r.createdAt),
@@ -2322,6 +2367,8 @@ private const val BRIDGE_REFRESH_MS = 5 * 60_000L
 
 /** How often the ministry's road event files are asked again on a drive in Quebec. */
 private const val EVENTS_REFRESH_MS = 10 * 60_000L
+private const val EVENTS_RETRY_MS = 60_000L
+private const val EVENTS_RETRIES = 5
 // Road reports are asked for again this often: a police report lasts hours, not days.
 private const val REPORTS_REFRESH_MS = 5 * 60_000L
 // The "Still there?" card leaves after this long with no answer.

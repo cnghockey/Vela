@@ -4,8 +4,10 @@ import android.content.Context
 import app.vela.R
 import app.vela.car.CarBridge
 import app.vela.core.model.LatLng
+import app.vela.core.model.distanceTo
 import app.vela.core.nav.AheadAlerts
 import app.vela.core.nav.NavSession
+import app.vela.core.nav.RadarZones
 import app.vela.core.nav.RouteProjection
 import app.vela.core.voice.VoiceGuide
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +85,13 @@ object DriveAlerts {
         core.reset()
     }
 
+    /** Over this a road with no known number counts as a motorway: 100 km/h. */
+    private const val MOTORWAY_MPS = 27.8
+    @Volatile private var lastSpeedMps = 0.0
+    /** Where and when the last danger zone was announced. */
+    @Volatile private var zoneFrom: LatLng? = null
+    @Volatile private var zoneAtMs = 0L
+    private const val ZONE_PASS_MS = 10 * 60_000L
     private var loggedMode = AheadAlerts.Mode.OFF
     private var cumFor: List<LatLng>? = null
     private var cum = DoubleArray(0)
@@ -114,10 +123,11 @@ object DriveAlerts {
             AheadAlerts.OnRoute(poly, cum, ns.nav.traveledM)
         }
         if (route == null && cumFor != null) { cumFor = null; cum = DoubleArray(0) }
+        lastSpeedMps = speedMps ?: 0.0
         val now = android.os.SystemClock.elapsedRealtime()
         val step = core.onFix(AheadAlerts.Fix(here, tSec, speedMps, bearingDeg, limit, now), mode, wants, route)
         step.scan?.let { search(it) }
-        deliver(step.alerts)
+        deliver(step.alerts, here)
     }
 
     /** The cameras along [scan]'s line, off the main thread: speed cameras from the baked road
@@ -130,15 +140,31 @@ object DriveAlerts {
                 val lineCum = RouteProjection.cumulative(line)
                 fun key(p: LatLng) = String.format(java.util.Locale.US, "%.5f,%.5f", p.lat, p.lng)
                 fun along(p: LatLng) = RouteProjection.alongMeters(line, lineCum, p, scan.corridorM)
+                val fast = lastSpeedMps >= MOTORWAY_MPS
+                val zones = HashMap<String, Int>()
                 val cams = if (scan.speedCameras && app.vela.data.RoadFeatures.ensureAlong(ctx, app.vela.core.config.VelaLinks.roadFeaturesManifest(), line)) {
-                    app.vela.data.RoadFeatures.camerasAlong(line, scan.corridorM).mapNotNull { c -> along(c.loc)?.let { key(c.loc) to it } }.sortedBy { it.second }
+                    app.vela.data.RoadFeatures.camerasAlong(line, scan.corridorM).mapNotNull { c ->
+                        val m = along(c.loc) ?: return@mapNotNull null
+                        val k = key(c.loc)
+                        when (RadarLaw.at(c.loc)) {
+                            RadarZones.Rule.EXACT -> k to m
+                            RadarZones.Rule.SILENT -> null
+                            // The search reaches [AheadAlerts.AHEAD_M], less than a zone is long: the
+                            // start is spread over 1 km, or every zone would be announced as soon as its
+                            // camera is found, always the same distance from it.
+                            RadarZones.Rule.ZONE -> {
+                                zones[k] = RadarZones.zoneKm(fast)
+                                RadarZones.startM(m, k, 1)?.let { k to it }
+                            }
+                        }
+                    }.sortedBy { it.second }
                 } else emptyList()
                 val plates = if (scan.plateCameras && app.vela.data.FlockCameras.isLoaded) {
                     app.vela.data.FlockCameras.along(line, scan.corridorM).mapNotNull { c -> along(c.loc)?.let { key(c.loc) to it } }.sortedBy { it.second }
                 } else emptyList()
-                cams to plates
-            }.onSuccess { (cams, plates) ->
-                core.scanned(scan, cams, plates, android.os.SystemClock.elapsedRealtime())
+                Triple(cams, plates, zones)
+            }.onSuccess { (cams, plates, zones) ->
+                core.scanned(scan, cams, plates, android.os.SystemClock.elapsedRealtime(), zones)
                 if (cams.isNotEmpty() || plates.isNotEmpty()) {
                     android.util.Log.i(TAG, "${cams.size} speed camera(s), ${plates.size} plate camera(s) within ${AheadAlerts.AHEAD_M.toInt()} m ahead")
                 }
@@ -146,7 +172,7 @@ object DriveAlerts {
         }
     }
 
-    private fun deliver(alerts: List<AheadAlerts.Alert>) {
+    private fun deliver(alerts: List<AheadAlerts.Alert>, here: LatLng) {
         if (alerts.isEmpty()) return
         val ctx = appContext ?: return
         val side = phone()
@@ -160,8 +186,16 @@ object DriveAlerts {
                 CarBridge.toast(msg)
                 side?.note("speeding alert: ${a.speedKmh?.toInt()} km/h, limit ${a.limitKmh?.toInt()}")
             }
-            AheadAlerts.Alert.SpeedCamera -> {
-                val msg = ctx.getString(R.string.nav_speed_camera_ahead)
+            is AheadAlerts.Alert.SpeedCamera -> {
+                if (a.zoneKm > 0) {
+                    // One announcement for the whole zone, whatever else it holds, on this pass.
+                    val from = zoneFrom
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (from != null && now - zoneAtMs < ZONE_PASS_MS && here.distanceTo(from) < a.zoneKm * 1000.0) continue
+                    zoneFrom = here
+                    zoneAtMs = now
+                }
+                val msg = RadarLaw.message(ctx, a.zoneKm)
                 android.util.Log.i(TAG, "alert: speed camera")
                 card?.card(msg)
                 say(msg)

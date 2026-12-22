@@ -11918,8 +11918,10 @@ class MapViewModel @Inject constructor(
                 return@launch
             }
             speedCamBox = doubleArrayOf(s, w, n, e)
-            diag.record("speedcam", "showing ${res.size} camera(s) at z${"%.1f".format(zoom)}", if (cover == RoadCover.LOADED) "baked" else "overpass")
-            _state.update { it.copy(speedCameras = res.take(600)) }
+            // Not where the law keeps a camera's spot off a driving aid (France, Germany, Switzerland).
+            val shown = withContext(Dispatchers.Default) { res.filter { app.vela.ui.RadarLaw.showsSpot(it.loc) } }
+            diag.record("speedcam", "showing ${shown.size} camera(s) at z${"%.1f".format(zoom)}", if (cover == RoadCover.LOADED) "baked" else "overpass")
+            _state.update { it.copy(speedCameras = shown.take(600)) }
         }
     }
 

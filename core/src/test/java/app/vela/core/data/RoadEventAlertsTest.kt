@@ -142,4 +142,52 @@ class RoadEventAlertsTest {
         assertEquals(RoadEventAlerts.key(work.copy(atM = 5_002.0)), RoadEventAlerts.key(work.copy(atM = 4_998.0)))
         assertTrue(RoadEventAlerts.key(work) != RoadEventAlerts.key(cam))
     }
+
+    // --- the other agencies' files ---------------------------------------------------------------
+
+    @Test
+    fun aStretchGivenByItsTwoEndsNeedsBothOnTheRoute() {
+        val on = RoadEvent(RoadEventKind.WORK, listOf(LatLng(38.06, -121.0001), LatLng(38.05, -121.0001)), endsOnly = true)
+        val out = along(on).single()
+        assertEquals(5_565.0, out.atM, 60.0)
+        assertEquals(1_113.0, out.lengthM, 60.0)
+        assertTrue(along(on.copy(line = listOf(LatLng(38.05, -121.0001), LatLng(38.06, -121.01)))).isEmpty())
+    }
+
+    @Test
+    fun aOneWayLineCountsOnlyForItsOwnTraffic() {
+        val north = RoadEvent(RoadEventKind.WORK, listOf(LatLng(38.05, -121.0001), LatLng(38.06, -121.0001)), oneWay = true)
+        assertEquals(1, along(north).size)
+        assertTrue(along(north.copy(line = north.line.reversed())).isEmpty())
+    }
+
+    @Test
+    fun aPointOnACrossingRoadIsLeftOutByItsDirection() {
+        val point = RoadEvent(RoadEventKind.WORK, listOf(LatLng(38.05, -121.0001)), setOf(Compass.NORTH))
+        assertEquals(1, along(point).size)
+        assertTrue(along(point.copy(directions = setOf(Compass.EAST))).isEmpty())
+    }
+
+    @Test
+    fun aPointThatNamesItsStreetCountsOnlyOnThatStreet() {
+        val e = RoadEvent(RoadEventKind.CLOSURE, listOf(LatLng(38.05, -121.0001)), roads = listOf("Bank"))
+        fun on(name: String?) = RoadEventAlerts.onRoute(route, listOf(e), noon) { name to null }.size
+        assertEquals(1, on("Bank Street"))
+        assertEquals(0, on("Riverside Drive")) // the closed street only crosses the one driven
+        assertEquals(0, on(null))
+        // With a direction to go by, an unknown road does not drop a work zone. It does a closure.
+        fun unknown(kind: RoadEventKind) =
+            RoadEventAlerts.onRoute(route, listOf(e.copy(kind = kind, directions = setOf(Compass.NORTH))), noon) { null to null }.size
+        assertEquals(1, unknown(RoadEventKind.WORK))
+        assertEquals(0, unknown(RoadEventKind.CLOSURE))
+    }
+
+    @Test
+    fun aLongRouteGivesTheSameMetersAsItsStretchNearTheEvent() {
+        val long = (0..4000).map { LatLng(38.0 + it * 0.001, -121.0) }
+        val e = line(RoadEventKind.WORK, 41.0, 41.01)
+        val out = RoadEventAlerts.onRoute(long, listOf(e), noon).single()
+        assertEquals(333_900.0, out.atM, 700.0)
+        assertEquals(1_113.0, out.lengthM, 60.0)
+    }
 }

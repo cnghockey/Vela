@@ -46,7 +46,8 @@ class AheadAlerts {
 
     sealed interface Alert {
         data class Speeding(val speedKmh: Double?, val limitKmh: Double?) : Alert
-        data object SpeedCamera : Alert
+        /** [zoneKm] over 0: only a stretch that long may be announced ([RadarZones]). */
+        data class SpeedCamera(val zoneKm: Int = 0) : Alert
         /** A group of plate cameras within [GROUP_M] of the first along the line. */
         data class PlateCameras(val count: Int) : Alert
     }
@@ -78,6 +79,7 @@ class AheadAlerts {
     private var scanRoute: List<LatLng>? = null
     private var scanAtMs = 0L
     private var cams: List<Pair<String, Double>> = emptyList()
+    private var camZoneKm: Map<String, Int> = emptyMap()
     private var plates: List<Pair<String, Double>> = emptyList()
     private var plateCount: Map<String, Int> = emptyMap()
     private var announcedCams: Set<String> = emptySet()
@@ -131,7 +133,7 @@ class AheadAlerts {
         if (from == null) return Step(alerts, scan)
         if (wants.speedCameras) CameraAlerts.dueKeyed(cams, driven, speed, announcedCams)?.let { key ->
             announcedCams = announcedCams + key
-            alerts += Alert.SpeedCamera
+            alerts += Alert.SpeedCamera(camZoneKm[key] ?: 0)
         }
         if (wants.plateCameras) CameraAlerts.dueKeyed(plates, driven, speed, announcedPlates)?.let { key ->
             announcedPlates = announcedPlates + key
@@ -141,9 +143,13 @@ class AheadAlerts {
     }
 
     /** [scan]'s cameras, each (key, meters along its line), ascending. Plate cameras within
-     *  [GROUP_M] of a group's first are one announcement, keyed by the first. */
+     *  [GROUP_M] of a group's first are one announcement, keyed by the first. [zoneKm] holds the
+     *  length of the zone to announce for the speed cameras whose spot may not be given. */
     @Synchronized
-    fun scanned(scan: Scan, speedCameras: List<Pair<String, Double>>, plateCameras: List<Pair<String, Double>>, nowMs: Long) {
+    fun scanned(
+        scan: Scan, speedCameras: List<Pair<String, Double>>, plateCameras: List<Pair<String, Double>>, nowMs: Long,
+        zoneKm: Map<String, Int> = emptyMap(),
+    ) {
         if (scan.gen != gen) return
         scanning = false
         val groups = ArrayList<Pair<String, Double>>()
@@ -154,6 +160,7 @@ class AheadAlerts {
             else { groups.add(k to m); counts[k] = 1 }
         }
         cams = speedCameras
+        camZoneKm = zoneKm
         plates = groups
         plateCount = counts
         scanFrom = scan.from
