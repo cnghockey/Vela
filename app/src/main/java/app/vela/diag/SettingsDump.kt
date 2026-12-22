@@ -9,8 +9,8 @@ import android.content.Context
  * every key that holds a position, an address, a contact, a provider or a font.
  */
 object SettingsDump {
-    /** Key words whose number could be a position or machine state: never written. */
-    private val NUMBER_SKIP = setOf("lat", "lng", "lon", "loc", "ms", "at", "stamp", "session", "seen", "code")
+    /** Key words whose number could be a position, machine state or someone's money: never written. */
+    private val NUMBER_SKIP = setOf("lat", "lng", "lon", "loc", "ms", "at", "stamp", "session", "seen", "code", "balance")
     /** Key words whose text could be a place, a name or a file: never written. */
     private val TEXT_SKIP = NUMBER_SKIP + setOf(
         "home", "work", "addr", "address", "font", "provider", "contact", "contacts", "name", "query",

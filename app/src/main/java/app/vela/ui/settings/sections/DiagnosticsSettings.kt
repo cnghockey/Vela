@@ -74,14 +74,14 @@ internal fun DiagnosticsSettingsScreen(vm: MapViewModel, onBack: () -> Unit, onC
         Spacer(Modifier.height(4.dp))
         LaunchedEffect(Unit) { vm.refreshDiagnostics() }
         PageIntro(stringResource(R.string.settings_diagnostics_hint))
+        SendLogGroup(state.diagnosticsEnabled, topRow) { vm.sendLog(it) }
+        Spacer(Modifier.height(4.dp))
         var showDiagConsent by remember { mutableStateOf(false) }
         SettingsGroup {
         ToggleRow(
             label = stringResource(R.string.settings_share_diagnostics),
             checked = state.diagnosticsEnabled,
             onCheckedChange = { on -> if (on) showDiagConsent = true else vm.setDiagnostics(false) },
-            // The top focusable control: Back routes its DOWN here, UP from here goes back to Back.
-            switchModifier = topRow,
         )
         GroupDivider()
         // Issue #507: the export with the searches, destinations, links and place names gone
@@ -852,5 +852,60 @@ private fun LocationTestRow(on: Boolean, endsAt: Long, onStart: (Int) -> Unit, o
                 }
             }
         }
+    }
+}
+
+/**
+ * "Send a log" (phone build only): one tap sends how long the last searches took and how they ended
+ * to the maker of this build, encrypted, so a slow search can be looked into without describing it.
+ * The dialog says what goes, and takes a line about what went wrong. [send] gives the log's short
+ * name, or null when no relay took it.
+ */
+@Composable
+internal fun SendLogGroup(diagnosticsOn: Boolean, top: Modifier, send: suspend (String) -> String?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var note by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var result by remember { mutableStateOf<String?>(null) }
+    SettingsGroup {
+        Hint(stringResource(R.string.settings_log_hint))
+        DpadRingBox(androidx.compose.material3.ButtonDefaults.filledTonalShape, Modifier.padding(horizontal = 16.dp)) {
+            FilledTonalButton(onClick = { asking = true }, enabled = !sending, modifier = top) {
+                Text(stringResource(if (sending) R.string.settings_log_sending else R.string.settings_log_send))
+            }
+        }
+        result?.let { Hint(it) }
+        Spacer(Modifier.height(8.dp))
+    }
+    if (asking) app.vela.ui.VelaDialog(
+        onDismissRequest = { asking = false },
+        title = stringResource(R.string.settings_log_title),
+        confirmText = stringResource(R.string.settings_log_confirm),
+        onConfirm = {
+            asking = false
+            sending = true
+            scope.launch {
+                val id = runCatching { send(note.trim().take(1_000)) }.getOrNull()
+                result = if (id == null) context.getString(R.string.settings_log_failed) else context.getString(R.string.settings_log_sent, id)
+                if (id != null) note = ""
+                sending = false
+            }
+        },
+        dismissText = stringResource(android.R.string.cancel),
+        onDismiss = { asking = false },
+    ) {
+        Text(stringResource(R.string.settings_log_body))
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(if (diagnosticsOn) R.string.settings_log_with_words else R.string.settings_log_no_words))
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text(stringResource(R.string.settings_log_note)) },
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth().dpadFieldEscape(),
+        )
     }
 }

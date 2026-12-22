@@ -3,8 +3,11 @@ package app.vela.core.data.google
 import app.vela.core.config.CalibrationStore
 import app.vela.core.data.google.BrowserHeaders.browserHeaders
 import app.vela.core.di.ResettableCookieJar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
@@ -38,9 +41,21 @@ class GoogleSession @Inject constructor(
     private var warmedOn = -1
     private val lock = Any()
 
+    /** The start page being opened, for which epoch, and when that began. */
+    private class Opening(val epoch: Int, val work: Deferred<Unit>, val from: Long)
+    private var opening: Opening? = null
+
+    /** Waits for the start page, but not past [WAIT_MS] after it was asked for: the cookies help a
+     *  search and are not needed for one, and a page that did not come held the first search for
+     *  the whole call deadline. A slow page goes on loading for the requests after this one. */
     suspend fun ensure() {
-        if (warmedOn == SessionHeal.epoch()) return
-        withContext(Dispatchers.IO) { warm() }
+        val epoch = SessionHeal.epoch()
+        if (warmedOn == epoch) return
+        val o = synchronized(this) {
+            opening?.takeIf { it.epoch == epoch }
+                ?: Opening(epoch, CoroutineScope(Dispatchers.IO).async { warm() }, SessionHeal.now()).also { opening = it }
+        }
+        withTimeoutOrNull(WAIT_MS - (SessionHeal.now() - o.from)) { o.work.await() }
     }
 
     /** [ensure] on the calling thread, which may block on the network. A request that waits for
@@ -67,5 +82,9 @@ class GoogleSession @Inject constructor(
      *  [SessionHeal.startNew]. */
     fun emptyJar() {
         (http.cookieJar as? ResettableCookieJar)?.reset()
+    }
+
+    private companion object {
+        const val WAIT_MS = 2_500L
     }
 }

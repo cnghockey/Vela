@@ -27,11 +27,30 @@ class DiagExporter @Inject constructor(
     fun buildShareIntent(): Intent? {
         val events = diag.snapshot()
         if (events.isEmpty()) return null
+        val dir = File(context.cacheDir, "diag").apply { mkdirs() }
+        val file = File(dir, "vela-diag-${java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date())}.json")
+        file.writeText(json())
+
+        return shareFileIntent(
+            context, file,
+            mime = "application/json",
+            subject = "Vela debug session (${events.size} events)",
+            text = "Attached: a Vela diagnostics export to help debug an issue.",
+            title = "Share debug session",
+        )
+    }
+
+    /** Everything a developer needs to follow a report: the build, the phone, how long searches and
+     *  requests took ([app.vela.core.net.NetTimes]), and the opt-in breadcrumbs when they are on.
+     *  [sent] adds what a log sent from Settings carries: the user's own [note], the settings line
+     *  and the last crash. */
+    fun json(sent: Boolean = false, note: String = ""): String {
+        val events = diag.snapshot()
         // Settings > Diagnostics > "Redact places in exports" (issue #507): the same file with
         // the searches, destinations, links and names gone, for a report the user wants public.
         val redact = context.getSharedPreferences("vela_settings", Context.MODE_PRIVATE).getBoolean(REDACT_PREF, false)
 
-        val json = buildString {
+        return buildString {
             append("{\"app\":\"Vela\",\"schema\":1,\"exportedAt\":").append(System.currentTimeMillis())
             append(",\"version\":").append(quote("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
             append(",\"android\":").append(quote("API ${Build.VERSION.SDK_INT} — ${Build.MANUFACTURER} ${Build.MODEL}"))
@@ -40,6 +59,15 @@ class DiagExporter @Inject constructor(
             append(",\"note\":").append(quote(DiagScrub.note(redact)))
             // Requests to Google per day and purpose (counts only, no URLs), Settings > Privacy.
             append(",\"googleRequests\":").append(GoogleUsageStore.exportJson())
+            append(",\"times\":[").append(app.vela.core.net.NetTimes.snapshot().joinToString(",") { quote(it) }).append(']')
+            if (sent) {
+                append(",\"userNote\":").append(quote(note))
+                append(",\"settings\":").append(quote(SettingsDump.line(context)))
+                // Without its breadcrumbs: the ones below are the same, with the coordinates rounded.
+                CrashCatcher.pending(context).lastOrNull()?.let { f ->
+                    append(",\"crash\":").append(quote(runCatching { f.readText() }.getOrDefault("").substringBefore("=== breadcrumbs").take(12_000)))
+                }
+            }
             append(",\"count\":").append(events.size).append(",\"events\":[")
             events.forEachIndexed { i, e ->
                 if (i > 0) append(',')
@@ -51,18 +79,6 @@ class DiagExporter @Inject constructor(
             }
             append("]}")
         }
-
-        val dir = File(context.cacheDir, "diag").apply { mkdirs() }
-        val file = File(dir, "vela-diag-${java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date())}.json")
-        file.writeText(json)
-
-        return shareFileIntent(
-            context, file,
-            mime = "application/json",
-            subject = "Vela debug session (${events.size} events)",
-            text = "Attached: a Vela diagnostics export to help debug an issue.",
-            title = "Share debug session",
-        )
     }
 
     companion object {

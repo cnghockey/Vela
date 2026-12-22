@@ -3289,6 +3289,9 @@ class MapViewModel @Inject constructor(
             if (MapLinkParser.isShareLink(q)) {
                 // A short link says nothing until Google's shortener is asked where it points. A
                 // single place is then opened from the link itself (name + pin, read on the phone,
+        // How the search went, for the log a user can send (NetTimes): never the words.
+        val askedMs = android.os.SystemClock.elapsedRealtime()
+        var ended = "ok"
                 // searched like any deep link); only a shared LIST needs the Google import below.
                 // With "Use Vela without Google" on, the shortener is asked only while "Open shared
                 // Google Maps links" is on (the default; off = a toast, user 2026-09-22).
@@ -3366,6 +3369,7 @@ class MapViewModel @Inject constructor(
                     // address"). Bounded to what the list shows first.
                     // Then the city, state and ZIP a bare "123 Main St" lacks, from the places around it
                     // (user 2026-09-23: OSM rows read as a street line only).
+                ended = "phone says offline"
                     val pois = rawPois.mapIndexed { i, p ->
                         if (i >= OFFLINE_ADDR_FILL) return@mapIndexed p // fill only the first rows, the ones on screen
                         val street = if (!p.address.isNullOrBlank()) p.address
@@ -3440,6 +3444,7 @@ class MapViewModel @Inject constructor(
                 // A typed house address whose results carry no such house number: the search
                 // endpoint ranks by prominence over the window and answered "459 Ralston" typed
                 // from another state with businesses named Ralston. Google's autocomplete
+                    ended = "google refused"
                 // geocodes it (2026-09-22); its rows with that house number lead the results.
                 // "Carries" is a whole-word test on the number AND the street (AddressQuery): the
                 // old substring test found the digits in a ZIP code or a neighbor's number, took
@@ -3546,12 +3551,13 @@ class MapViewModel @Inject constructor(
                             // The mark was set as the search started; a chip turned off meanwhile stays off.
                             openNowAuto = if (soon == null) it.openNowAuto else it.openNowAuto.takeIf { soon.kept > 0 },
                             // Three full pages back = the window holds more; offer the next three.
-                            resultsMoreQuery = if (!refused && (asked.places.size >= 40 || res.focus != null)) q else null, resultsLoadingMore = false,
+                            // Pages that did not come in time are asked for there too.
+                            resultsMoreQuery = if (!refused && (asked.places.size >= 40 || res.focus != null || res.nextPage < 3)) q else null, resultsLoadingMore = false,
                             resultsBranches = res.focus != null, resultsBranchesLoaded = false,
                         )
                     }
                     if (refused) showStatus(appContext.getString(R.string.mapvm_google_refused_open))
-                    moreSearch = Triple(q, near, spanM); moreFromPage = 3; branchFocus = res.focus; branchStripped = res.strippedFocus
+                    moreSearch = Triple(q, near, spanM); moreFromPage = res.nextPage; branchFocus = res.focus; branchStripped = res.strippedFocus
                     // "Navigate to X": the top hit is the destination, straight into the chooser.
                     if (openDirectionsOnResult) {
                         openDirectionsOnResult = false
@@ -3605,9 +3611,11 @@ class MapViewModel @Inject constructor(
                 // as the straight-offline branch so an address still resolves when the scrape times out).
                 val offline = offlineSearch(q, near)
                 if (offline.isNotEmpty()) {
+                ended = "unreadable answer"
                     _state.update { it.copy(results = shownFromYou(it, offline), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false) }
                 } else if (isConnectivityError(e)) {
                     // A dead connection: if there's a downloaded area the query just didn't match it, else
+                ended = "failed: ${app.vela.core.net.NetTimes.why(e)}"
                     // point the user at the offline download instead of a raw "Unable to resolve host".
                     val haveArea = withContext(Dispatchers.IO) {
                         runCatching { offlinePoiStore.count() > 0 || addressStore.count() > 0 || addressStore.streetCount() > 0 }.getOrDefault(false)
@@ -3627,6 +3635,11 @@ class MapViewModel @Inject constructor(
      *  surfaces instead of a blank screen. */
     /** The downloaded places archives around [near], the ones the map draws (issue: offline
      *  "restaurants" found only the OSM pack's rows, far off, while closer places were on the map). */
+        }.also { job ->
+            job.invokeOnCompletion { e ->
+                val how = if (e == null) "$ended, ${_state.value.results.size} rows" else "left by the user or a newer search"
+                app.vela.core.net.NetTimes.search("done after ${android.os.SystemClock.elapsedRealtime() - askedMs} ms: $how")
+            }
     private suspend fun archivePlaces(q: String, near: LatLng?, stream: Boolean = false): List<Place> {
         val at = near ?: return emptyList()
         return app.vela.offline.PlacesArchiveSearch.around(placesStore, archiveHttp, q, at, stream)
@@ -9463,6 +9476,9 @@ class MapViewModel @Inject constructor(
 
     /** A share/save intent for the saved-places list as a portable JSON file (via the
      *  same FileProvider as the diag export), or null when nothing is saved. */
+    /** Settings > Diagnostics > "Send a log": the log's short name, or null when it did not go. */
+    suspend fun sendLog(note: String): String? = app.vela.diag.LogSender.send(http, withContext(Dispatchers.IO) { diagExporter.json(sent = true, note = note) })
+
     fun exportSavedIntent(): android.content.Intent? {
         val places = savedStore.saved()
         if (places.isEmpty()) return null

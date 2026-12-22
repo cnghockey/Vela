@@ -56,22 +56,36 @@ object GoogleTransport {
         )
     }
 
+    /** Images slower than this get a line in [NetTimes]; every other Google request always does. */
+    private const val SLOW_IMAGE_MS = 3_000L
+
     val hook = Interceptor { chain ->
         val t = interceptor
         val request = chain.request()
-        if (GoogleUsage.isGoogle(request.url.host)) {
-            GoogleUsage.record(
-                request.tag(GoogleUsage.Kind::class.java)?.name
-                    ?: GoogleUsage.kindOf(request.url.host, request.url.encodedPath, request.url.encodedQuery),
-                url = if (GoogleUsage.trace != null) request.url.toString() else null,
-            )
+        if (!GoogleUsage.isGoogle(request.url.host)) return@Interceptor chain.proceed(request)
+        val kind = request.tag(GoogleUsage.Kind::class.java)?.name
+            ?: GoogleUsage.kindOf(request.url.host, request.url.encodedPath, request.url.encodedQuery)
+        GoogleUsage.record(kind, url = if (GoogleUsage.trace != null) request.url.toString() else null)
+        val from = System.nanoTime()
+        fun ms() = (System.nanoTime() - from) / 1_000_000
+        var before = "" // what the installed transport did when it did not answer
+        fun note(end: String) {
+            if (kind != "images" || ms() >= SLOW_IMAGE_MS) NetTimes.request("$kind $before$end, ${ms()} ms")
         }
-        if (t == null || !carries(request.url.host)) return@Interceptor chain.proceed(request)
         try {
-            t.intercept(chain)
+            val answer = if (t == null) chain.proceed(request) else try {
+                t.intercept(chain).also { note("cronet ${it.protocol} ${it.code}") }
+            } catch (e: IOException) {
+                if (chain.call().isCanceled()) throw e
+                before = "(${e.message?.take(120)} at ${ms()} ms) "
+                null
+            } ?: chain.proceed(request) // the transport failed before answering: OkHttp carries this one
+            if (t == null || before.isNotEmpty()) note("okhttp ${answer.protocol} ${answer.code}")
+            answer
         } catch (e: IOException) {
-            if (chain.call().isCanceled()) throw e
-            chain.proceed(request) // the transport failed before answering: OkHttp carries this one
+            // Canceled by the app is not a failure; a call past its own deadline reads as canceled too.
+            if (!chain.call().isCanceled() || ms() >= SLOW_IMAGE_MS) note("failed: ${NetTimes.why(e)}")
+            throw e
         }
     }
 }

@@ -268,6 +268,9 @@ data class SearchResult(
      *  so nothing that takes a result as a pin, a destination or a stop gets one; the search list
      *  shows them after the rest. */
     val unlocated: List<Place> = emptyList(),
+    /** The first page "More results" asks for. Below 3 when one of the first three did not come in
+     *  time, so the list may hold more. */
+    val nextPage: Int = 3,
 )
 
 private val STREET_LINE = Regex("""^\d+[A-Za-z]?\s+\S""")

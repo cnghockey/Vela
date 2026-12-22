@@ -189,6 +189,13 @@ class GoogleMapsDataSource @Inject constructor(
     /** Branches still without an address after the "near me" list, looked up one by one. */
     private val BRANCH_FILL_MAX = 3
     private val BRANCH_SPAN_M = 30_000.0
+    /** How long page one, once here, waits for everything else a search asks: the nearby page (half
+     *  of it), a trailing town's lookup, pages two and three. Each takes under a second on a working
+     *  connection. */
+    private val SIDE_WAIT_MS = 3_000L
+    /** How long page one may keep the places near the user, already here, off the screen. */
+    private val PAGE_ONE_WAIT_MS = 5_000L
+
     /** The window a search over a named town gets at least ("pizza near sacramento"). */
     private val OTHER_PLACE_SPAN_M = 20_000.0
 
@@ -262,9 +269,17 @@ class GoogleMapsDataSource @Inject constructor(
     override suspend fun search(query: String, near: LatLng?, spanMeters: Double?, rankFrom: LatLng?, lang: String?): SearchResult = io {
         if (app.vela.core.data.NoGoogle.enabled) return@io searchOpen(query, near, rankFrom)
         SearchRefusal.check()
+        val asked = SessionHeal.now()
         session.ensure()
+        val opened = SessionHeal.now() - asked
+        if (opened >= 100) app.vela.core.net.NetTimes.search("start page waited for $opened ms")
         searchGoogle(query, near, spanMeters, rankFrom, lang, town = null)
     }
+
+    /** What [work] gives by [by] ([SessionHeal.now]'s clock), or null. The request behind it is
+     *  blocking and goes on without its caller, so [work] must not be a child of the caller. */
+    private suspend fun <T> by(by: Long, work: kotlinx.coroutines.Deferred<T>): T? =
+        kotlinx.coroutines.withTimeoutOrNull((by - SessionHeal.now()).coerceAtLeast(1)) { work.await() }
 
     /** A town a search runs over: what is wanted in it ("pizza" of "pizza near sacramento") and
      *  the point Google answered the town's name with. */
@@ -331,21 +346,49 @@ class GoogleMapsDataSource @Inject constructor(
         var unlocated: List<Place> = emptyList()
         val nearbyWanted = there == null && rankFrom != null &&
             (spanMeters == null || (rankFrom.distanceTo(viewport) <= spanMeters / 2 && spanMeters > NEARBY_SPAN_M * 1.5))
+        // Page one is what the user asked for. Everything else a search sends adds to it, so none of
+        // it may hold the list back for long: a request that hung kept the spinner up for the whole
+        // call deadline, stage after stage (user 2026-12-21, "over 20 sec to 30 sec").
+        val times = StringBuilder()
+        var from = SessionHeal.now()
+        fun timed(what: String) { val now = SessionHeal.now(); times.append(what).append(' ').append(now - from).append(" ms, "); from = now }
+        var nextPage = 3 // where "More results" goes on: after pages one to three, or at one that did not come
+        var sideUntil = 0L
         val pageOne = kotlinx.coroutines.coroutineScope {
-            val n = async {
-                if (nearbyWanted) runCatching { searchPage(query, rankFrom!!, NEARBY_SPAN_M, rankFrom, 0, cal, lang, rank = false) }.getOrDefault(emptyList())
-                else emptyList()
+            val n = if (!nearbyWanted) null else abandonableAsync {
+                runCatching { searchPage(query, rankFrom!!, NEARBY_SPAN_M, rankFrom, 0, cal, lang, rank = false) }.getOrDefault(emptyList())
             }
-            val f = async { searchPage(query, viewport, span, rankAt, 0, cal, lang, rank = false) { focused = it.focusedSingle; focusPlace = it.focus; stripped = it.strippedFocus; corrected = it.corrected; unlocated = it.unlocated } }
-            n.await() to f.await()
+            val f = abandonableAsync {
+                var meta: SearchResult? = null
+                searchPage(query, viewport, span, rankAt, 0, cal, lang, rank = false) { meta = it } to meta
+            }
+            val got = try {
+                // A page one that is late gives way to the nearby page, when that one has places.
+                (if (n == null) null else by(from + PAGE_ONE_WAIT_MS, f)) ?: if (n == null || by(0, n).isNullOrEmpty()) f.await() else null
+            } catch (e: java.io.IOException) {
+                if (e is GoogleRefusedException || n == null || by(0, n).isNullOrEmpty()) {
+                    app.vela.core.net.NetTimes.search("page one failed after ${SessionHeal.now() - from} ms: ${app.vela.core.net.NetTimes.why(e)}")
+                    throw e
+                }
+                null
+            }
+            got?.second?.let { focused = it.focusedSingle; focusPlace = it.focus; stripped = it.strippedFocus; corrected = it.corrected; unlocated = it.unlocated }
+            if (got == null) nextPage = 0
+            timed(if (got == null) "page one late" else "page one ${got.first.size} rows")
+            sideUntil = from + SIDE_WAIT_MS
+            val rows = n?.let { by(from + SIDE_WAIT_MS / 2, it) }
+            if (nearbyWanted) timed(if (rows == null) "nearby late" else "nearby ${rows.size} rows")
+            rows.orEmpty() to got?.first.orEmpty()
         }
         // "starbucks san francisco": a town named last, with no "near", is found on page one and
         // the search runs again over it, as for "near" (TrailingTown, dial `trailingTown`). Not
         // after a single place Google picked, which is its own reading of the words.
         if (there == null && named == null && !focused && app.vela.core.search.TrailingTown.on(cal)) {
-            trailingTown(query, pageOne.second, near, spanMeters, rankFrom, cal, lang)?.let {
-                return searchGoogle(query, near, spanMeters, rankFrom, lang, it)
+            val over = kotlinx.coroutines.coroutineScope {
+                by(sideUntil, abandonableAsync { trailingTown(query, pageOne.second, near, spanMeters, rankFrom, cal, lang) })
             }
+            if (SessionHeal.now() - from >= 100) timed("town")
+            if (over != null) return searchGoogle(query, near, spanMeters, rankFrom, lang, over)
         }
         val (nearby, first) = pageOne.let { (n, f) ->
             byName = app.vela.core.search.SearchKind.keepsGoogleOrder(what, f)
@@ -374,10 +417,9 @@ class GoogleMapsDataSource @Inject constructor(
         val pageSize = SearchPb.pageSize(cal.searchPb)
         val more = if (pageSize != null && first.size >= pageSize - 2) {
             kotlinx.coroutines.coroutineScope {
-                val p2 = async { runCatching { page(pageSize) }.getOrDefault(emptyList()) }
-                val p3 = async { runCatching { page(pageSize * 2) }.getOrDefault(emptyList()) }
-                p2.await() + p3.await()
-            }
+                listOf(1, 2).map { n -> abandonableAsync { runCatching { page(pageSize * n) }.getOrNull() } }
+                    .flatMap { by(sideUntil, it) ?: emptyList<Place>().also { nextPage = 1 } }
+            }.also { timed("pages 2+3 ${it.size} rows${if (nextPage == 1) " (late)" else ""}") }
         } else emptyList()
         // The nearby page leads a kind of place; after a name, its rows follow Google's pages.
         val places = (if (byName) first + more + nearby else nearby + first + more).distinctBy(::placeKey)
@@ -400,7 +442,8 @@ class GoogleMapsDataSource @Inject constructor(
             )
         }
         unlocated.forEach(app.vela.core.search.UnlocatedPlaces::note)
-        return SearchResult(query, CategoryFilter.applyIfEnabled(jsTransforms.refineSearch(places)), focus = focusPlace, strippedFocus = stripped, nameOrder = byName, unlocated = unlocated)
+        app.vela.core.net.NetTimes.search("google: $times${places.size} places")
+        return SearchResult(query, CategoryFilter.applyIfEnabled(jsTransforms.refineSearch(places)), focus = focusPlace, strippedFocus = stripped, nameOrder = byName, unlocated = unlocated, nextPage = nextPage)
     }
 
     /** Google answers a business NAME with one focused branch wherever the map is, and lists only

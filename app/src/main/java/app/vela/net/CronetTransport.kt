@@ -110,20 +110,23 @@ class CronetTransport(
     private val logged = java.util.concurrent.atomic.AtomicInteger()
     private val agedLogged = java.util.concurrent.atomic.AtomicInteger()
     private val executor = Executors.newCachedThreadPool { r -> Thread(r, "cronet-cb").apply { isDaemon = true } }
+    private val guard = app.vela.core.net.StallGuard()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         if (!AppTune.on("useCronet", true)) throw IOException("cronet off")
+        if (!guard.open()) throw IOException("cronet rests after a stall")
         val engine = CronetHolder.engine() ?: throw IOException("cronet unavailable")
         val req = chain.request()
         val out = ByteArrayOutputStream()
         val done = CountDownLatch(1)
+        val watch = guard.Watch()
         var info: UrlResponseInfo? = null
         var error: CronetException? = null
         val callback = object : UrlRequest.Callback() {
-            override fun onRedirectReceived(request: UrlRequest, i: UrlResponseInfo, newLocationUrl: String) { request.followRedirect() }
-            override fun onResponseStarted(request: UrlRequest, i: UrlResponseInfo) { info = i; request.read(ByteBuffer.allocateDirect(64 * 1024)) }
+            override fun onRedirectReceived(request: UrlRequest, i: UrlResponseInfo, newLocationUrl: String) { watch.moved(); request.followRedirect() }
+            override fun onResponseStarted(request: UrlRequest, i: UrlResponseInfo) { watch.moved(); info = i; request.read(ByteBuffer.allocateDirect(64 * 1024)) }
             override fun onReadCompleted(request: UrlRequest, i: UrlResponseInfo, buf: ByteBuffer) {
-                buf.flip(); val b = ByteArray(buf.remaining()); buf.get(b); out.write(b); buf.clear(); request.read(buf)
+                watch.moved(); buf.flip(); val b = ByteArray(buf.remaining()); buf.get(b); out.write(b); buf.clear(); request.read(buf)
             }
             override fun onSucceeded(request: UrlRequest, i: UrlResponseInfo) { info = i; done.countDown() }
             override fun onFailed(request: UrlRequest, i: UrlResponseInfo?, e: CronetException) { info = i; error = e; done.countDown() }
@@ -152,12 +155,15 @@ class CronetTransport(
         val urlReq = b.build()
         val sentAt = System.currentTimeMillis()
         urlReq.start()
-        // The OkHttp call's own deadline (12 s on the shared client) still bounds the wait.
+        // The OkHttp call's own deadline (12 s on the shared client) still bounds the wait. A request
+        // that goes silent is given up long before it, so OkHttp has the time to carry it (StallGuard).
         val limitMs = chain.call().timeout().timeoutNanos().takeIf { it > 0 }?.let { it / 1_000_000 } ?: 30_000L
-        var waited = 0L
-        while (!done.await(250, TimeUnit.MILLISECONDS)) {
-            waited += 250
-            if (chain.call().isCanceled() || waited >= limitMs) { urlReq.cancel(); throw IOException(if (waited >= limitMs) "cronet timeout" else "canceled") }
+        val stallMs = AppTune.value("cronetStallMs", app.vela.core.net.StallGuard.STALL_MS.toDouble()).toLong().coerceIn(1_000L, 60_000L)
+        when (watch.await(done, stallMs, limitMs) { chain.call().isCanceled() }) {
+            app.vela.core.net.StallGuard.End.DONE -> if (error == null) guard.answered()
+            app.vela.core.net.StallGuard.End.STALLED -> { val at = stage(urlReq); urlReq.cancel(); throw IOException("cronet stalled, stage $at") }
+            app.vela.core.net.StallGuard.End.TIMEOUT -> { urlReq.cancel(); throw IOException("cronet timeout") }
+            app.vela.core.net.StallGuard.End.CANCELED -> { urlReq.cancel(); throw IOException("canceled") }
         }
         error?.let { throw IOException("cronet: ${it.message}", it) }
         val i = info ?: throw IOException("cronet: no response")
@@ -186,6 +192,17 @@ class CronetTransport(
             .headers(headers)
             .body(out.toByteArray().toResponseBody(headers["Content-Type"]?.toMediaTypeOrNull()))
             .build()
+    }
+
+    /** Where a silent request is stuck, one of [UrlRequest.Status]'s numbers: 4 its own disk cache,
+     *  9 the address lookup, 10 connecting, 12 the TLS handshake, 14 waiting for the answer, 15
+     *  reading it. */
+    private fun stage(request: UrlRequest): String {
+        val told = CountDownLatch(1)
+        var at = "unknown"
+        request.getStatus(object : UrlRequest.StatusListener() { override fun onStatus(status: Int) { at = status.toString(); told.countDown() } })
+        told.await(200, TimeUnit.MILLISECONDS)
+        return at
     }
 
     /** adb only (`setprop debug.vela.tune.cookieLog 1`): the Cookie header a Google request carried,

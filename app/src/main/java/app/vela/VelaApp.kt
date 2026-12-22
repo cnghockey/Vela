@@ -116,6 +116,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.web.GoogleStanding.init(this)
         app.vela.web.GoogleTelemetry.init(this)
         app.vela.diag.GoogleUsageStore.init(this) // Settings > Privacy > Requests to Google
+        app.vela.diag.NetTimesStore.init(this) // how long searches took, for a log the user can send
         // adb-only: `setprop debug.vela.tune.googleReqLog 1` logs every counted Google request
         // (`VelaGoogleReq kind | host/path`) so a place open can be broken down request by request.
         // Never the query: it holds what was typed and the place's name.
