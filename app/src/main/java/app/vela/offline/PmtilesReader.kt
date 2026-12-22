@@ -183,7 +183,7 @@ object PmtilesReader {
      *  as their order in the file allows. For a search that walks a few hundred tiles; over HTTP a
      *  ring of neighbors is usually one or two requests, because PMTiles stores nearby tiles
      *  together. Not thread-safe; close it when done. */
-    class Archive(private val keyBase: String, private val reader: RangeReader, private val onClose: () -> Unit = {}) : java.io.Closeable {
+    class Archive(private val keyBase: String, private val reader: RangeReader, private val sideBySide: java.util.concurrent.ExecutorService? = null, private val onClose: () -> Unit = {}) : java.io.Closeable {
         private val headBytes: ByteArray? by lazy { reader.read(0, HEADER_LEN) }
         val header: Header? by lazy { headBytes?.let(::parseHeader) }
         private val key: String by lazy { keyBase + "|" + (headBytes?.contentHashCode() ?: 0) }
@@ -217,13 +217,16 @@ object PmtilesReader {
         fun tile(z: Int, x: Int, y: Int): ByteArray? = tiles(z, listOf(x to y))[x to y]
 
         /** The tiles among [coords] the archive holds, decompressed. Reads that sit within
-         *  [GAP_BYTES] of each other in the file are merged into one range of at most [SPAN_BYTES]. */
+         *  [GAP_BYTES] of each other in the file are merged into one range of at most [SPAN_BYTES].
+         *  Over HTTP the ranges are read side by side: the outer rings of a search are a dozen or more
+         *  each, and one after the other every one of them cost a round trip. */
         fun tiles(z: Int, coords: List<Pair<Int, Int>>): Map<Pair<Int, Int>, ByteArray> = runCatching {
             val h = header ?: return emptyMap()
             if (z < h.minZoom || z > h.maxZoom) return emptyMap()
             val wanted = coords.mapNotNull { c -> entry(h, z, c.first, c.second)?.takeIf { it.length in 1..MAX_TILE_BYTES }?.let { c to it } }
                 .sortedBy { it.second.offset }
             val out = HashMap<Pair<Int, Int>, ByteArray>()
+            val spans = ArrayList<Triple<Int, Int, Int>>() // the tiles from, to (not included), and the bytes they span
             var i = 0
             while (i < wanted.size) {
                 val start = wanted[i].second.offset
@@ -235,8 +238,17 @@ object PmtilesReader {
                     end = maxOf(end, e.offset + e.length)
                     j++
                 }
-                val span = reader.read(h.tileDataOffset + start, (end - start).toInt())
-                if (span != null) for (k in i until j) {
+                spans += Triple(i, j, (end - start).toInt())
+                i = j
+            }
+            fun read(s: Triple<Int, Int, Int>) = reader.read(h.tileDataOffset + wanted[s.first].second.offset, s.third)
+            val pool = sideBySide?.takeIf { spans.size > 1 }
+            val reads = pool?.let { p -> spans.map { s -> p.submit(java.util.concurrent.Callable { read(s) }) } }
+            spans.forEachIndexed { n, s ->
+                val (from, to) = s
+                val span = if (reads == null) read(s) else reads[n].get()
+                val start = wanted[from].second.offset
+                if (span != null) for (k in from until to) {
                     val (c, e) = wanted[k]
                     val at = (e.offset - start).toInt()
                     if (at < 0 || at + e.length > span.size) continue
@@ -248,7 +260,6 @@ object PmtilesReader {
                     }
                     if (body != null) out[c] = body
                 }
-                i = j
             }
             out
         }.getOrDefault(emptyMap())
@@ -258,6 +269,10 @@ object PmtilesReader {
         companion object {
             private const val GAP_BYTES = 16L * 1024
             private const val SPAN_BYTES = 1024L * 1024
+            /** The threads HTTP range reads run on, gone after 30 s with nothing to read. */
+            private val HTTP_READS = java.util.concurrent.ThreadPoolExecutor(8, 8, 30, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { r -> Thread(r, "pmtiles-read").apply { isDaemon = true } }
+                .apply { allowCoreThreadTimeOut(true) }
+
             /** Directory pages by archive and offset; a state's leaf pages are tens of KB each. */
             private val DIR_CACHE = object : LinkedHashMap<String, List<Entry>>(64, 0.75f, true) {
                 override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Entry>>?) = size > 48
@@ -268,12 +283,12 @@ object PmtilesReader {
                 val reader = RangeReader { offset, length ->
                     runCatching { ByteArray(length).also { f.seek(offset); f.readFully(it) } }.getOrNull()
                 }
-                return Archive("${file.absolutePath}|${file.length()}|${file.lastModified()}", reader) { runCatching { f.close() } }
+                return Archive("${file.absolutePath}|${file.length()}|${file.lastModified()}", reader, onClose = { runCatching { f.close() } })
             }
 
             /** An archive served over HTTP (the places archives on the release host), read through
              *  [HttpRangeReader]. */
-            fun http(client: okhttp3.OkHttpClient, url: String): Archive = Archive(url, HttpRangeReader(client, url))
+            fun http(client: okhttp3.OkHttpClient, url: String): Archive = Archive(url, HttpRangeReader(client, url), HTTP_READS)
         }
     }
 

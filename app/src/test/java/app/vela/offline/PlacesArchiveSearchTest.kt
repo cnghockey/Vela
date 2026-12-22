@@ -55,6 +55,35 @@ class PlacesArchiveSearchTest {
         assertTrue(f.location.lng in -121.743..-121.738)
     }
 
+    private fun place(name: String) = app.vela.core.model.Place(id = name, name = name, location = LatLng(45.4, -75.7))
+
+    /** A streamed read that gives a place at once and a second one only after ten seconds. */
+    private suspend fun slowRead(r: PlacesArchiveSearch.Reading) { r.found = listOf(place("near")); kotlinx.coroutines.delay(10_000); r.found = listOf(place("near"), place("far")) }
+
+    private fun timed(work: suspend () -> List<app.vela.core.model.Place>): Pair<List<String>, Long> {
+        val t = System.nanoTime()
+        val r = kotlinx.coroutines.runBlocking { work() }
+        return r.map { it.name } to (System.nanoTime() - t) / 1_000_000
+    }
+
+    /** User 2026-12-21: on a roaming SIM the open search had answered, and the list waited for this. */
+    @Test
+    fun aSlowStreamedArchiveDoesNotHoldASearch() {
+        val (alone, aloneMs) = timed { PlacesArchiveSearch.bounded(1_500, null, ::slowRead) }
+        assertEquals(listOf("near"), alone)
+        assertTrue("$aloneMs ms", aloneMs in 1_400..2_500)
+        val open = kotlinx.coroutines.CompletableDeferred(listOf(place("open")))
+        val (beside, besideMs) = timed { PlacesArchiveSearch.bounded(4_000, open, ::slowRead) }
+        assertEquals(listOf("near"), beside)
+        assertTrue("$besideMs ms", besideMs in 900..2_000)
+        // An open search that found nothing leaves the archive its whole wait.
+        val (_, nothingMs) = timed { PlacesArchiveSearch.bounded(1_500, kotlinx.coroutines.CompletableDeferred(emptyList()), ::slowRead) }
+        assertTrue("$nothingMs ms", nothingMs in 1_400..2_500)
+        val (quick, quickMs) = timed { PlacesArchiveSearch.bounded(4_000, open) { it.found = listOf(place("own")) } }
+        assertEquals(listOf("own"), quick)
+        assertTrue("$quickMs ms", quickMs < 900)
+    }
+
     /** On demand, streamed like the map streams it (Range requests to the release host):
      *  ./gradlew :app:testDebugUnitTest --tests '*PlacesArchiveSearchTest' -DvelaArchiveUrl=<https .pmtiles> -DvelaLat=.. -DvelaLng=.. */
     @Test

@@ -4,6 +4,13 @@ import app.vela.core.data.OfflineRank
 import app.vela.core.model.LatLng
 import app.vela.core.model.Place
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.sinh
@@ -25,6 +32,20 @@ object PlacesArchiveSearch {
     const val MAX_RINGS_STREAMED = 8
     private const val MIN_RINGS = 2
 
+    /** How long a search waits for a streamed archive (dial `ownPlacesWaitMs`), and how much of that
+     *  once the open search has places to show. On a roaming SIM the whole of it took a minute, and
+     *  held back an open search that had answered in two seconds (user 2026-12-21). */
+    const val WAIT_MS = 4_000L
+    const val AFTER_OPEN_MS = 1_000L
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** A streamed search as it goes: what its rings gave so far, and whether anyone still waits. */
+    class Reading {
+        @Volatile var found: List<Place> = emptyList()
+        @Volatile var left = false
+    }
+
     data class Feature(val props: Map<String, String>, val location: LatLng)
 
     fun search(files: List<File>, near: LatLng, query: String, want: Int = 60): List<Place> =
@@ -34,24 +55,43 @@ object PlacesArchiveSearch {
      * Vela's places matching [query] around [near]: the downloaded archives there, or with none and
      * [stream], the archive the map streams there, read over HTTP range requests through [http] (one
      * index fetch, cached, then a few ranges of neighboring tiles). The phone's search without
-     * Google and the car's open search read it.
+     * Google and the car's open search read it. A streamed read is waited for only so long
+     * ([bounded]); [open] is the open search asked beside it.
      */
-    suspend fun around(store: PlacesTileStore, http: okhttp3.OkHttpClient, query: String, near: LatLng, stream: Boolean): List<Place> {
+    suspend fun around(store: PlacesTileStore, http: okhttp3.OkHttpClient, query: String, near: LatLng, stream: Boolean, open: Deferred<List<Place>>? = null): List<Place> {
         val files = store.archivesAt(near)
         if (files.isNotEmpty() || !stream) {
             return runCatching { search(files, near, query) }.getOrDefault(emptyList())
         }
-        val url = runCatching { store.sourcesFor(near, app.vela.core.config.VelaLinks.placesManifest()).uris }.getOrDefault(emptyList())
-            .firstOrNull()?.removePrefix("pmtiles://")?.takeIf { it.startsWith("https://") } ?: return emptyList()
-        return runCatching {
-            PmtilesReader.Archive.http(http, url).use { search(it, near, query, maxRings = MAX_RINGS_STREAMED) }
-        }.getOrDefault(emptyList())
+        val waitMs = app.vela.ui.AppTune.value("ownPlacesWaitMs", WAIT_MS.toDouble()).toLong().coerceIn(1_000L, 12_000L)
+        return bounded(waitMs, open) { reading ->
+            val url = store.sourcesFor(near, app.vela.core.config.VelaLinks.placesManifest()).uris
+                .firstOrNull()?.removePrefix("pmtiles://")?.takeIf { it.startsWith("https://") }
+            if (url != null) PmtilesReader.Archive.http(http, url).use { search(it, near, query, maxRings = MAX_RINGS_STREAMED, reading = reading) }
+        }
+    }
+
+    /** What [read] has found when it ends, after [waitMs], or [AFTER_OPEN_MS] after [open] answered
+     *  with places. The read runs on a scope of its own, so the wait can leave its blocking requests
+     *  behind, and it stops at its next ring. */
+    internal suspend fun bounded(waitMs: Long, open: Deferred<List<Place>>?, read: suspend (Reading) -> Unit): List<Place> {
+        val reading = Reading()
+        val job = scope.launch { runCatching { read(reading) } }
+        try {
+            withTimeoutOrNull(waitMs) {
+                val opened = open != null && select { job.onJoin { false }; open.onAwait { it.isNotEmpty() } }
+                if (opened) withTimeoutOrNull(AFTER_OPEN_MS) { job.join() } else job.join()
+            }
+        } finally {
+            reading.left = true
+        }
+        return reading.found
     }
 
     /** Rings of tiles out from [near] in one archive, a file or streamed. The first read takes
      *  rings 0-[MIN_RINGS] together and each later ring is one batch, so a streamed archive costs
      *  one index fetch (cached after the first search) and a few range requests. */
-    fun search(archive: PmtilesReader.Archive, near: LatLng, query: String, want: Int = 60, maxRings: Int = MAX_RINGS): List<Place> {
+    fun search(archive: PmtilesReader.Archive, near: LatLng, query: String, want: Int = 60, maxRings: Int = MAX_RINGS, reading: Reading? = null): List<Place> {
         val out = ArrayList<Place>()
         val z = archive.header?.maxZoom ?: return out
         val (cx, cy) = PmtilesReader.tileOf(near.lat, near.lng, z)
@@ -59,7 +99,7 @@ object PlacesArchiveSearch {
         fun ring(r: Int) = (cx - r..cx + r).flatMap { x -> (cy - r..cy + r).map { y -> x to y } }
             .filter { (x, y) -> maxOf(kotlin.math.abs(x - cx), kotlin.math.abs(y - cy)) == r && x in 0 until n && y in 0 until n }
         var r = 0
-        while (r <= maxRings) {
+        while (r <= maxRings && reading?.left != true) {
             val rings = if (r == 0) (0..MIN_RINGS).toList() else listOf(r)
             val tiles = archive.tiles(z, rings.flatMap(::ring))
             for ((c, tile) in tiles) for (f in decode(tile, z, c.first, c.second)) {
@@ -68,6 +108,7 @@ object PlacesArchiveSearch {
                 if (!OfflineRank.matches(query, name, p["class"], p["addr"], p["brand"])) continue
                 out.add(toPlace(f, name))
             }
+            reading?.found = out.distinctBy { it.id }
             r = rings.last() + 1
             if (r > MIN_RINGS && out.size >= want) break
         }

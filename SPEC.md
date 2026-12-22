@@ -7065,6 +7065,12 @@ when the feature ids match. Two requests at most.
 
 - A name or an address asks Photon (`MapDataSource.searchOpen`) at once, beside Vela's own
   places (`googleFreeLocal`, whose places archive and place packs are also read side by side).
+  A streamed places archive is waited for at most `ownPlacesWaitMs` (`PlacesArchiveSearch.bounded`,
+  4 s), and 1 s (`AFTER_OPEN_MS`) once Photon has answered with places; what its rings found by
+  then counts. Its ranges are read side by side, eight at a time, and the release file's signed
+  address is kept between them. Read one after the other with nothing to end the wait, a name cost
+  126 requests and 1.7 MB in the middle of Ottawa: 3 to 5 s on a fast line, 44 to 48 s at a 300 ms
+  round trip and 90 to 96 s at 600 ms, while Photon had answered in 2 and 3 s.
   Photon is waited for at most `openSearchWaitMs` (`OpenSearchWait`, 6 s), counted from the
   start of the search; a slower Photon is left out. Asked one after the other, the two waits
   added up and a dead Photon held the list for the shared client's 12 s. On an API 34 emulator
@@ -12914,6 +12920,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `overlayProbeSlowMs` | 50 | 5 to 2000 ms | remote+adb | `VelaMapView.kt` | a building-overlay probe that waits longer on the render thread stops its run, and the next waits 10 s (6.4) |
 | `overpassCooldownSec` | 60 | 0 to 3600, 0 = no cooldown | remote+adb | `OpenServiceDials.kt` | after every mirror answered 429 or 5xx, no Overpass request for this long (a network error or timeout starts none) |
 | `overpassOff` | 0 | switch | remote+adb | `OpenServiceDials.kt` | no Overpass request; every caller gets null, as when every mirror failed |
+| `ownPlacesWaitMs` | 4000 (`PlacesArchiveSearch.WAIT_MS`) | 1000 to 12000 ms | remote+adb | `PlacesArchiveSearch.kt` | the longest a search without Google waits for Vela's own streamed places archive (5.6) |
 | `paintedRoads` | 0 | 1 or 2, else off | adb-only | `VelaMapView.kt` | the painted-roads test layers: 1 the baked file, 2 built on the phone |
 | `parkBtMovingSec` | 5 (`ParkWatch.MOVING_FRESH_S`) | 1 to 120 | remote+adb | `AutoParking.kt` | a moving fix of Vela's this fresh when the car's Bluetooth drops is a glitch mid-drive and saves nothing; an older one leaves it to a new fix |
 | `parkBtTest` | 0 | switch | adb-only | `CarBluetoothReceiver.kt` | lets a test broadcast run the parking save path |

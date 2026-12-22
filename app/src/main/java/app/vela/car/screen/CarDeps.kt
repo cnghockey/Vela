@@ -34,7 +34,7 @@ data class CarDeps(
 ) {
     /** For a streamed places archive: bounded, as the phone's, so a stalled range never holds a
      *  search up for long. */
-    val archiveHttp: okhttp3.OkHttpClient by lazy { http.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
+    val archiveHttp: okhttp3.OkHttpClient by lazy { http.newBuilder().addInterceptor(app.vela.offline.ReleaseRedirects).callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     // ONE shared map renderer for the whole car session. Per-screen renderer instances DON'T work:
     // swapping the surface callback to a new instance doesn't re-deliver onSurfaceAvailable, so the

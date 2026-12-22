@@ -3649,13 +3649,14 @@ class MapViewModel @Inject constructor(
      *  surfaces instead of a blank screen. */
     /** The downloaded places archives around [near], the ones the map draws (issue: offline
      *  "restaurants" found only the OSM pack's rows, far off, while closer places were on the map). */
-    private suspend fun archivePlaces(q: String, near: LatLng?, stream: Boolean = false): List<Place> {
+    private suspend fun archivePlaces(q: String, near: LatLng?, stream: Boolean = false, open: kotlinx.coroutines.Deferred<List<Place>>? = null): List<Place> {
         val at = near ?: return emptyList()
-        return app.vela.offline.PlacesArchiveSearch.around(placesStore, archiveHttp, q, at, stream)
+        return app.vela.offline.PlacesArchiveSearch.around(placesStore, archiveHttp, q, at, stream, open)
     }
 
-    /** For streamed archive reads: bounded, so a stalled range never holds a search up for long. */
-    private val archiveHttp by lazy { http.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
+    /** For streamed archive reads: bounded, so a stalled range never holds a search up for long, and
+     *  with the release file's signed address kept, or every range is two round trips. */
+    private val archiveHttp by lazy { http.newBuilder().addInterceptor(app.vela.offline.ReleaseRedirects).callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     /** The open search ([MapDataSource.searchOpen], Photon) beside Vela's own places data: a search
      *  with Google off, and one Google refuses (SPEC 5.6). Photon is waited for only as long as
@@ -3682,7 +3683,7 @@ class MapViewModel @Inject constructor(
         val early = if (nameLeads && !category) async {
             app.vela.data.OpenSearchWait.places(dataSource, q, near, rankBias(near)).also { openMs = android.os.SystemClock.elapsedRealtime() - t0 }
         } else null
-        val local = googleFreeLocal(q, near, viewSpanM)
+        val local = googleFreeLocal(q, near, viewSpanM, early)
         val localMs = android.os.SystemClock.elapsedRealtime() - t0
         // With `openNameLead` off, a NAME that Vela's own data finds near the view is answered
         // from it alone (issue #647). "Near" is capped at a city (issue #652): from a whole-world
@@ -3702,6 +3703,7 @@ class MapViewModel @Inject constructor(
             "without google: own data ${local.size} hit(s), ${localNear} near, in $localMs ms; open geocoder ${asked.size} hit(s) in $openMs ms " +
                 "(${if (early != null) "beside" else "after"} own data); answered in ${android.os.SystemClock.elapsedRealtime() - t0} ms",
         )
+        app.vela.core.net.NetTimes.search("without google: open search ${asked.size} in $openMs ms")
         // A kind of place keeps to the area searched, the open search's hits too.
         val areaM = maxOf(app.vela.core.data.OfflineRank.CATEGORY_MAX_M, (viewSpanM ?: 0.0) / 2)
         val inArea = if (category) app.vela.core.data.OfflineRank.within(asked, near, areaM) else asked
@@ -3737,15 +3739,16 @@ class MapViewModel @Inject constructor(
      *  place packs, ranked together, within the area searched: `OfflineRank.CATEGORY_MAX_M` (100 km)
      *  of the search point, or half the view when that is wider, a name as a kind of place. The
      *  archive and the packs are read side by side. */
-    private suspend fun googleFreeLocal(q: String, near: LatLng?, viewSpanM: Double? = null): List<Place> = withContext(Dispatchers.IO) {
+    private suspend fun googleFreeLocal(q: String, near: LatLng?, viewSpanM: Double? = null, open: kotlinx.coroutines.Deferred<List<Place>>? = null): List<Place> = withContext(Dispatchers.IO) {
         val areaM = maxOf(app.vela.core.data.OfflineRank.CATEGORY_MAX_M, (viewSpanM ?: 0.0) / 2)
         val t0 = android.os.SystemClock.elapsedRealtime()
         var archiveMs = 0L
-        val archive = async { runCatching { archivePlaces(q, near, stream = true) }.getOrDefault(emptyList()).also { archiveMs = android.os.SystemClock.elapsedRealtime() - t0 } }
+        val archive = async { runCatching { archivePlaces(q, near, stream = true, open = open) }.getOrDefault(emptyList()).also { archiveMs = android.os.SystemClock.elapsedRealtime() - t0 } }
         val packs = runCatching { offlinePoiStore.search(q, near) }.getOrDefault(emptyList())
         val packMs = android.os.SystemClock.elapsedRealtime() - t0
         val streamed = archive.await()
         android.util.Log.i("VelaSearch", "own data: packs ${packs.size} in $packMs ms, places archive ${streamed.size} in $archiveMs ms")
+        app.vela.core.net.NetTimes.search("without google: packs ${packs.size} in $packMs ms, own places ${streamed.size} in $archiveMs ms")
         // Ranked together as the pack search ranks its extra rows, the archive's first.
         app.vela.core.data.OfflineRank.within(app.vela.core.data.OfflineRank.rank(q, near, streamed + packs, OWN_SEARCH_LIMIT), near, areaM)
     }
