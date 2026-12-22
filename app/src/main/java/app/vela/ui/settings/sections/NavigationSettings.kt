@@ -45,6 +45,7 @@ import app.vela.ui.dpadHighlight
 import app.vela.ui.dpadFieldEscape
 import app.vela.ui.map.NavFraming
 import app.vela.ui.dpadRowSibling
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape as DpadShape
 
 /** Navigation sub-screen: guidance toggles, vibrate chips, cameras, live re-checks. Parking
@@ -746,8 +747,6 @@ private fun MediaControlsRow() {
 @Composable
 private fun RoadZapRows(vm: MapViewModel) {
     val context = LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    var status by remember { mutableStateOf<Int?>(null) }
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(stringResource(R.string.settings_road_zap), style = MaterialTheme.typography.bodyLarge)
         Text(
@@ -764,7 +763,35 @@ private fun RoadZapRows(vm: MapViewModel) {
             onClick = { app.vela.ui.RoadZap.setSats(context, n) },
         )
     }
+    GroupDivider()
+    val own = app.vela.ui.RoadZap.ownWallet.value
+    if (app.vela.wallet.ZapWallet.supported) {
+        Text(
+            stringResource(R.string.zap_wallet_payer),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+        SelectableRow(stringResource(R.string.zap_wallet_payer_in_app), !own, { app.vela.ui.RoadZap.setOwnWallet(context, false) })
+        SelectableRow(stringResource(R.string.zap_wallet_payer_own), own, { app.vela.ui.RoadZap.setOwnWallet(context, true) })
+    }
+    if (own) ConnectedWalletRows(vm)
+    // A wallet with sats stays in reach when another one pays.
+    if (!own || app.vela.wallet.ZapWallet.on.value) {
+        GroupDivider()
+        ZapWalletRows()
+    }
+    GroupDivider()
+    RoadZapReceiveRows(vm)
+}
+
+/** The driver's own wallet, connected through Nostr Wallet Connect. */
+@Composable
+private fun ConnectedWalletRows(vm: MapViewModel) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var status by remember { mutableStateOf<Int?>(null) }
     val wallet = app.vela.ui.RoadZap.wallet.value
+    Hint(stringResource(R.string.zap_wallet_payer_own_hint))
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(
             if (wallet == null) stringResource(R.string.settings_road_zap_no_wallet) else stringResource(R.string.settings_road_zap_wallet, wallet),
@@ -799,13 +826,13 @@ private fun RoadZapRows(vm: MapViewModel) {
             Text(stringResource(if (wallet != null) R.string.settings_road_zap_remove else R.string.settings_road_zap_paste))
         }
     }
-    GroupDivider()
-    RoadZapReceiveRows(vm)
 }
 
 /** Receiving zaps: the Lightning address published on the report key's profile. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RoadZapReceiveRows(vm: MapViewModel) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var status by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf(false) }
     val address = app.vela.ui.RoadZap.receive.value
@@ -831,7 +858,17 @@ private fun RoadZapReceiveRows(vm: MapViewModel) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val zapWallet = app.vela.wallet.ZapWallet
+            if (zapWallet.on.value && zapWallet.address.value != null && zapWallet.address.value != address) {
+                androidx.compose.material3.FilledTonalButton(
+                    modifier = Modifier.dpadHighlight(CircleShape),
+                    onClick = {
+                        status = R.string.settings_road_receive_publishing
+                        scope.launch { status = if (zapWallet.publishAddress()) R.string.settings_road_receive_zaps else R.string.settings_road_receive_failed }
+                    },
+                ) { Text(stringResource(R.string.zap_wallet_use_address)) }
+            }
             androidx.compose.material3.FilledTonalButton(
                 modifier = Modifier.dpadHighlight(CircleShape),
                 onClick = { editing = true },

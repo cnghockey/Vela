@@ -98,12 +98,12 @@ object Bolt11 {
         return out
     }
 
-    private fun expand(hrp: String): IntArray =
+    internal fun expand(hrp: String): IntArray =
         IntArray(hrp.length * 2 + 1).also { out ->
             hrp.forEachIndexed { i, c -> out[i] = c.code shr 5; out[hrp.length + 1 + i] = c.code and 31 }
         }
 
-    private fun polymod(values: IntArray): Int {
+    internal fun polymod(values: IntArray): Int {
         val gen = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
         var chk = 1
         for (v in values) {

@@ -52,7 +52,7 @@ class SettingsBackupTest {
     fun theRoadZapWalletAndAddressStayOnThisPhone() {
         // The wallet connection and the report key are not in the file, so on another phone these
         // would name a wallet and a published address it does not have.
-        for (k in listOf("road_zap_wallet_label", "road_zap_receive_address", "road_zap_ledger")) {
+        for (k in listOf("road_zap_wallet_label", "road_zap_receive_address", "road_zap_ledger", "road_zap_payer", "zap_wallet_dir", "zap_wallet_balance")) {
             assertFalse(k, SettingsBackup.keep("vela_settings", k, places = true))
         }
         // The amount is a choice.

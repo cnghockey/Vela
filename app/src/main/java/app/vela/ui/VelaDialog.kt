@@ -65,9 +65,12 @@ fun VelaDialog(
     // prompt nudging "Download Vela voice" over "Use existing voice") without disabling the
     // other option. It stays fully focusable and tappable; only the tint changes.
     dismissLowEmphasis: Boolean = false,
+    // Keeps the dialog out of screenshots, screen recordings and the recent apps picture.
+    secure: Boolean = false,
     text: @Composable () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties()) {
+    val policy = if (secure) androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.Inherit
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(securePolicy = policy)) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,

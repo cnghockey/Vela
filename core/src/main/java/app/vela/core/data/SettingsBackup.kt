@@ -67,7 +67,7 @@ object SettingsBackup {
         // permission prompts: the new phone has not granted them
         "location_prompt_done", "notif_prompt_done", "car_all_time_asked",
         // the Drive extras page: a file made before it existed would bring it back
-        "drive_extras_done",
+        "drive_extras_done", "drive_extras_2_done",
         // the Android Auto card: read against this phone's install, which the new phone does not share
         "car_prompt_done",
         // the Keep Vela updating notice and the update handed to the installer: the setting they
@@ -75,11 +75,12 @@ object SettingsBackup {
         "keep_updating_done", "keep_updating_shown_ms", "update_handed_off_code",
         // road zaps: the wallet connection and the report key stay on the phone, so the label, the
         // published address and the ledger of zaps already sent are this phone's too
-        "road_zap_wallet_label", "road_zap_receive_address", "road_zap_ledger",
+        "road_zap_wallet_label", "road_zap_receive_address", "road_zap_ledger", "road_zap_payer",
         // where this phone keeps its downloads: set alone it moves where they are looked for, not the files
         "offline_storage",
     )
-    private val SKIP_PREFIX = listOf("asr_load_strikes_", "asr_model_bad_")
+    // zap_wallet_: the built-in wallet's coins stay on the phone, so its balance and address do too
+    private val SKIP_PREFIX = listOf("asr_load_strikes_", "asr_model_bad_", "zap_wallet_")
 
     /** Whether [key] is machine state that never goes in the file. */
     fun skip(key: String): Boolean = key.isBlank() || key in SKIP || SKIP_PREFIX.any { key.startsWith(it) }

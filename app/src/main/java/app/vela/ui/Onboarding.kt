@@ -45,8 +45,8 @@ object Onboarding {
     val showVoicePrompt = mutableStateOf(false)
 
     /** True while the "Drive extras" page ([DriveExtrasPage]) is due over the map: once, on a phone
-     *  that was set up before the page existed. A new install answers it as the last page of the
-     *  welcome. */
+     *  that was set up before the page existed, or before its zap wallet card. A new install
+     *  answers it as the last page of the welcome. */
     val showDriveExtras = mutableStateOf(false)
 
     /** The one-time Android Auto card, which variant, while it is up (SPEC 10.6). Armed by
@@ -146,7 +146,8 @@ object Onboarding {
     }
 
     private const val CAR_PROMPT_DONE = "car_prompt_done"
-    private const val DRIVE_EXTRAS_DONE = "drive_extras_done"
+    // "drive_extras_done" was the page before it offered the zap wallet: it shows once more.
+    private const val DRIVE_EXTRAS_DONE = "drive_extras_2_done"
 
     /** Mark the Drive extras page answered, or left with Back, so it never shows again. */
     fun dismissDriveExtras(context: Context) {

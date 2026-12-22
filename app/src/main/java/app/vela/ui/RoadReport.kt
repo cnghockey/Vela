@@ -107,9 +107,11 @@ object RoadReportKey {
 
 /**
  * Zaps for road reports: a tap on Still there sends [sats] to the driver who made the report,
- * paid by the wallet connection pasted in the settings (Nostr Wallet Connect). Nothing is sent
- * while no wallet is connected or [sats] is 0. The connection string can spend from the wallet
- * up to the budget the wallet gave it: it is kept in the app's no-backup folder and never logged.
+ * paid by the zap wallet in the app ([app.vela.wallet.ZapWallet]), or by the driver's own wallet
+ * through the connection pasted in the settings (Nostr Wallet Connect) when [ownWallet]. Nothing
+ * is sent while that wallet is missing or [sats] is 0. The connection string can spend from the
+ * wallet up to the budget the wallet gave it: it is kept in the app's no-backup folder and never
+ * logged.
  */
 object RoadZap {
     val sats = mutableStateOf(app.vela.core.data.RoadZaps.DEFAULT_SATS)
@@ -117,7 +119,16 @@ object RoadZap {
     /** The connected wallet's first relay, shown in the settings; null when none is connected. */
     val wallet = mutableStateOf<String?>(null)
 
-    val ready: Boolean get() = sats.value > 0 && wallet.value != null
+    /** True when the driver's own connected wallet pays, false when the zap wallet does. */
+    val ownWallet = mutableStateOf(false)
+
+    val ready: Boolean get() = when {
+        ownWallet.value -> sats.value > 0 && wallet.value != null
+        else -> app.vela.wallet.ZapWallet.on.value && app.vela.core.data.ZapWalletRules.canZap(app.vela.wallet.ZapWallet.balance.value, sats.value)
+    }
+
+    /** True when the zap wallet has sats, but too few for a zap. */
+    val low: Boolean get() = !ready && !ownWallet.value && sats.value > 0 && app.vela.wallet.ZapWallet.balance.value > 0
 
     /** The Lightning address published on the report key's profile, so other drivers can zap
      *  this driver's reports; null when none is published. */
@@ -128,12 +139,30 @@ object RoadZap {
         sats.value = p.getInt(KEY_SATS, app.vela.core.data.RoadZaps.DEFAULT_SATS)
         wallet.value = p.getString(KEY_WALLET_LABEL, null)
         receive.value = p.getString(KEY_RECEIVE, null)
+        ownWallet.value = !app.vela.wallet.ZapWallet.supported || p.getBoolean(KEY_PAYER, wallet.value != null)
     }
 
-    fun setReceive(context: Context, address: String?) {
-        receive.value = address
-        prefs(context).edit().apply { if (address == null) remove(KEY_RECEIVE) else putString(KEY_RECEIVE, address) }.apply()
+    fun setOwnWallet(context: Context, value: Boolean) {
+        ownWallet.value = value
+        prefs(context).edit().putBoolean(KEY_PAYER, value).apply()
     }
+
+    /** Blocking: publish [address] (null clears it) on the profile of the report key, so other
+     *  drivers can zap this driver's reports. False when no relay took it. */
+    fun publish(context: Context, http: okhttp3.OkHttpClient, address: String?): Boolean {
+        val profile = app.vela.core.nostr.NostrEvent.signed(
+            RoadReportKey.secret(context), System.currentTimeMillis() / 1000, 0, emptyList(), app.vela.core.nostr.Zap.profileContent(address),
+        ) ?: return false
+        val accepted = app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.PROFILE, profile)
+        android.util.Log.i("VelaRoadReports", "profile ${if (address == null) "cleared" else "published"}, accepted by $accepted relay(s)")
+        if (accepted == 0) return false
+        receive.value = address
+        prefs(context).edit().putString(KEY_RECEIVE, address).putBoolean(KEY_DECLINED, address == null).apply()
+        return true
+    }
+
+    /** True once the driver took the address off: the zap wallet then publishes none by itself. */
+    fun receiveDeclined(context: Context): Boolean = prefs(context).getBoolean(KEY_DECLINED, false)
 
     fun setSats(context: Context, value: Int) {
         sats.value = value
@@ -183,4 +212,6 @@ object RoadZap {
     private const val KEY_WALLET_LABEL = "road_zap_wallet_label"
     private const val KEY_LEDGER = "road_zap_ledger"
     private const val KEY_RECEIVE = "road_zap_receive_address"
+    private const val KEY_DECLINED = "road_zap_receive_declined"
+    private const val KEY_PAYER = "road_zap_payer"
 }

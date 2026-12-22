@@ -2094,6 +2094,7 @@ internal class NavController(
     fun voteRoadReport(still: Boolean) {
         val ask = app.vela.ui.RoadReport.ask.value ?: return
         app.vela.ui.RoadReport.ask.value = null
+        val low = still && app.vela.ui.RoadZap.low
         scope.launch {
             val accepted = withContext(Dispatchers.IO) {
                 val e = app.vela.core.nostr.NostrEvent.signed(
@@ -2104,7 +2105,10 @@ internal class NavController(
                 app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.DEFAULT, e)
             }
             android.util.Log.i("VelaRoadReports", "vote still=$still accepted by $accepted relay(s)")
-            host.flashStatus(appContext.getString(if (accepted > 0) R.string.road_report_vote_sent else R.string.road_report_vote_failed))
+            host.flashStatus(
+                if (accepted > 0 && low) appContext.getString(R.string.road_zap_low, app.vela.wallet.ZapWallet.balance.value)
+                else appContext.getString(if (accepted > 0) R.string.road_report_vote_sent else R.string.road_report_vote_failed),
+            )
         }
         if (still) zapRoadReport(ask.reportId)
     }
@@ -2121,7 +2125,8 @@ internal class NavController(
         scope.launch {
             val msg = withContext(Dispatchers.IO) {
                 if (zap.zapped(appContext, reportId)) return@withContext null
-                val wallet = zap.connection(appContext) ?: return@withContext null
+                // Null: the zap wallet in the app pays.
+                val wallet = if (zap.ownWallet.value) zap.connection(appContext) ?: return@withContext null else null
                 val prepared = app.vela.core.nostr.Zap.prepare(
                     http, app.vela.core.nostr.NostrRelays.PROFILE, app.vela.ui.RoadReportKey.secret(appContext),
                     author, reportId, app.vela.core.data.RoadReports.KIND_REPORT, sats * 1000L, wallet,
@@ -2131,7 +2136,8 @@ internal class NavController(
                     is app.vela.core.nostr.Zap.Prepared.Ready -> when (zap.claim(appContext, reportId)) {
                         app.vela.core.data.RoadZaps.Claim.ALREADY -> return@withContext null
                         app.vela.core.data.RoadZaps.Claim.LIMIT -> return@withContext appContext.getString(R.string.road_zap_limit, app.vela.core.data.RoadZaps.MAX_PER_DAY)
-                        app.vela.core.data.RoadZaps.Claim.OK -> app.vela.core.nostr.Zap.pay(http, wallet, prepared)
+                        app.vela.core.data.RoadZaps.Claim.OK ->
+                            if (wallet != null) app.vela.core.nostr.Zap.pay(http, wallet, prepared) else app.vela.wallet.ZapWallet.payZap(prepared, sats.toLong())
                     }
                 }
                 android.util.Log.i("VelaRoadReports", "zap $sats sats: $result")

@@ -244,6 +244,9 @@ android {
             if (!project.hasProperty("abiSplits")) {
                 excludes += listOf("**/x86/libcronet*.so", "**/x86_64/libcronet*.so")
             }
+            // The zap wallet runs on arm64 phones only (ZapWallet.supported): the library is about
+            // 18 MB for each chip. Other phones keep the zaps paid by a connected wallet.
+            excludes += listOf("**/armeabi-v7a/libcdk_ffi_kotlin.so", "**/x86/libcdk_ffi_kotlin.so", "**/x86_64/libcdk_ffi_kotlin.so")
         }
     }
 }
@@ -303,6 +306,13 @@ dependencies {
 
     implementation(libs.coil.compose)
 
+    // The built-in zap wallet (wallet/CashuWallet): the Cashu Development Kit, MIT. It calls its
+    // Rust library through JNA, which the desktop jar provides in unit tests.
+    implementation("org.cashudevkit:cdk-android:0.18.8")
+    testRuntimeOnly("net.java.dev.jna:jna:5.17.0")
+    // Draws the QR code of an invoice that adds sats to it.
+    implementation("com.google.zxing:core:3.5.4")
+
     // MapLibre Native — the renderer. Only the app module touches it; :core
     // stays UI-agnostic.
     implementation(libs.maplibre.android)
@@ -315,7 +325,7 @@ dependencies {
 // On-demand harnesses need their -D properties in the test JVM; Gradle does not forward them
 // (the same trap core/build.gradle.kts documents for velaTrip).
 tasks.withType<Test>().configureEach {
-    listOf("velaPmtiles", "velaLat", "velaLng", "velaArchive", "velaArchiveUrl", "velaPatch", "velaFingerprint", "velaDuck", "velaLayerDump", "velaBasemaps").forEach { k ->
+    listOf("velaPmtiles", "velaLat", "velaLng", "velaArchive", "velaArchiveUrl", "velaPatch", "velaFingerprint", "velaDuck", "velaLayerDump", "velaBasemaps", "velaCdkLib").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
 }

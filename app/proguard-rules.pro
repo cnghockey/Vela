@@ -13,6 +13,13 @@
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
 
+# The zap wallet's library (Cashu Development Kit, wallet/CashuWallet). Its Kotlin side reaches the
+# Rust side through JNA, which finds methods, structure fields and callbacks by name at run time,
+# and JNA's own native part does the same with JNA's classes. Neither AAR ships rules for R8.
+-keep class com.sun.jna.** { *; }
+-keep class org.cashudevkit.** { *; }
+-dontwarn java.awt.**
+
 # Cronet from 159 refers to a platform class newer than compileSdk 37, which it only uses on a
 # device that has it. scripts/build-cronet-aar.sh puts the same rule in AARs it packs; the ones
 # already on the cronet-runtime release lack it.

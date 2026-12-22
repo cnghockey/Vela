@@ -37,13 +37,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.vela.R
 import app.vela.media.NowPlaying
+import app.vela.wallet.ZapWallet
 
 /**
- * The drive features still being tested, on one page: road reports and the media controls. It is
+ * The drive features still being tested, on one page: road reports, zaps and the media controls. It is
  * the last page of the first run, and shows once over the map after an update for a phone that
  * was set up before it existed ([Onboarding.showDriveExtras]). Nothing changes until Continue.
  *
- * Both switches start on, except that one the user already turned off in Settings stays off. The
+ * The switches start on, except that one the user already turned off in Settings stays off. The
+ * zap wallet is offered while there is none, and starts off for a driver whose own wallet pays. The
  * media controls also need Android's notification access, which only the user can give, so that
  * card carries a button to Android's page and reads the answer when the user comes back.
  */
@@ -52,6 +54,8 @@ fun DriveExtrasPage(onDone: () -> Unit) {
     val context = LocalContext.current
     var reports by rememberSaveable { mutableStateOf(RoadReport.on.value) }
     var media by rememberSaveable { mutableStateOf(NowPlaying.on.value || !NowPlaying.chosen(context)) }
+    val offerWallet = remember { ZapWallet.supported && !ZapWallet.on.value }
+    var wallet by rememberSaveable { mutableStateOf(!RoadZap.ownWallet.value) }
     var access by remember { mutableStateOf(NowPlaying.hasAccess(context)) }
     LifecycleResumeEffect(Unit) {
         access = NowPlaying.hasAccess(context)
@@ -96,6 +100,14 @@ fun DriveExtrasPage(onDone: () -> Unit) {
                 CameraSwitch(stringResource(R.string.drive_extras_reports_switch), reports) { reports = it }
                 if (reports) Note(stringResource(R.string.drive_extras_reports_public))
             }
+            if (reports && offerWallet) {
+                Spacer(Modifier.height(12.dp))
+                ExtraCard(stringResource(R.string.zap_wallet), stringResource(R.string.drive_extras_zap_body)) {
+                    CameraSwitch(stringResource(R.string.drive_extras_zap_switch), wallet) { wallet = it }
+                    if (wallet) Note(stringResource(R.string.drive_extras_zap_custody))
+                    if (RoadZap.wallet.value != null) Note(stringResource(R.string.drive_extras_zap_own))
+                }
+            }
             Spacer(Modifier.height(12.dp))
             ExtraCard(stringResource(R.string.settings_media_controls), stringResource(R.string.drive_extras_media_body)) {
                 CameraSwitch(stringResource(R.string.drive_extras_media_switch), media) { media = it }
@@ -112,6 +124,7 @@ fun DriveExtrasPage(onDone: () -> Unit) {
             WelcomeButton(stringResource(R.string.welcome_continue)) {
                 RoadReport.set(context, reports)
                 NowPlaying.set(context, media)
+                if (reports && offerWallet && wallet) ZapWallet.start()
                 onDone()
             }
             Spacer(Modifier.height(8.dp))

@@ -701,6 +701,15 @@ class MapViewModel @Inject constructor(
                     if (r != null) { kotlinx.coroutines.delay(1500); runCatching { navSession.prepareStart(r, app.vela.ui.Units.imperial.value) } }
                 }
         }
+        // The zap wallet collects what other drivers sent: a little after the start, then at the
+        // end of each drive.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(15_000)
+            _state.map { it.navigating }.distinctUntilChanged().collect { driving ->
+                val got = if (driving) 0 else app.vela.wallet.ZapWallet.sync()
+                if (got > 0) flashStatus(appContext.getString(R.string.zap_wallet_received, got))
+            }
+        }
         loadAmbientCacheFromDisk() // ambient LRU survives restarts (paint-then-refine)
         warmWebViewsWhenQuiet() // boot the WebView ENGINE at a quiet moment (no Google page), not at the first place tap
         loadOpenPlaceLinks() // Overture -> Google links remembered from earlier sessions
@@ -3280,6 +3289,9 @@ class MapViewModel @Inject constructor(
         // RPCs, and the hidden pages load only for "More photos", the All reviews page or a
         // details fetch the search reply could not answer.
         searchJob?.cancel()
+        // How the search went, for the log a user can send (NetTimes): never the words.
+        val askedMs = android.os.SystemClock.elapsedRealtime()
+        var ended = "ok"
         searchJob = viewModelScope.launch {
             // A fresh typed search leaves any along-route browse: picks open places normally again.
             _state.update { it.copy(openListId = null, searching = true, suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(), showSearchThisArea = false, resultsCollapsed = if (expand) false else it.resultsCollapsed, alongRouteDest = null) }
@@ -3289,9 +3301,6 @@ class MapViewModel @Inject constructor(
             if (MapLinkParser.isShareLink(q)) {
                 // A short link says nothing until Google's shortener is asked where it points. A
                 // single place is then opened from the link itself (name + pin, read on the phone,
-        // How the search went, for the log a user can send (NetTimes): never the words.
-        val askedMs = android.os.SystemClock.elapsedRealtime()
-        var ended = "ok"
                 // searched like any deep link); only a shared LIST needs the Google import below.
                 // With "Use Vela without Google" on, the shortener is asked only while "Open shared
                 // Google Maps links" is on (the default; off = a toast, user 2026-09-22).
@@ -3360,6 +3369,7 @@ class MapViewModel @Inject constructor(
             // the "search does nothing offline" report) and search the on-device OSM index straight away.
             // Empty index = no area downloaded yet, so point the user at the download (issue #3).
             if (!isOnline()) {
+                ended = "phone says offline"
                 if (soonFor != null) _state.update { it.copy(openNowAuto = null) } // offline: no chip by default (SPEC 5.6)
                 val (offline, haveArea) = withContext(Dispatchers.IO) {
                     val rawPois = runCatching { offlinePoiStore.search(q, near, extra = archivePlaces(q, near)) }.getOrDefault(emptyList())
@@ -3369,7 +3379,6 @@ class MapViewModel @Inject constructor(
                     // address"). Bounded to what the list shows first.
                     // Then the city, state and ZIP a bare "123 Main St" lacks, from the places around it
                     // (user 2026-09-23: OSM rows read as a street line only).
-                ended = "phone says offline"
                     val pois = rawPois.mapIndexed { i, p ->
                         if (i >= OFFLINE_ADDR_FILL) return@mapIndexed p // fill only the first rows, the ones on screen
                         val street = if (!p.address.isNullOrBlank()) p.address
@@ -3428,6 +3437,7 @@ class MapViewModel @Inject constructor(
                     unlessLinkDown { dataSource.search(q, near, spanM, rankFrom = rankBias(near)) }
                 } catch (e: app.vela.core.data.google.GoogleRefusedException) {
                     refused = true
+                    ended = "google refused"
                     null
                 }
                 val plain = if (refused) openNowBase?.takeIf { it != q } else null
@@ -3444,7 +3454,6 @@ class MapViewModel @Inject constructor(
                 // A typed house address whose results carry no such house number: the search
                 // endpoint ranks by prominence over the window and answered "459 Ralston" typed
                 // from another state with businesses named Ralston. Google's autocomplete
-                    ended = "google refused"
                 // geocodes it (2026-09-22); its rows with that house number lead the results.
                 // "Carries" is a whole-word test on the number AND the street (AddressQuery): the
                 // old substring test found the digits in a ZIP code or a neighbor's number, took
@@ -3602,20 +3611,20 @@ class MapViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // superseded by a newer search — don't run the fallback/error update on a dead job
             } catch (e: CalibrationNeededException) {
+                ended = "unreadable answer"
                 if (soonFor != null) _state.update { it.copy(openNowAuto = null) }
                 _state.update { it.copy(status = appContext.getString(R.string.mapvm_search_needs_recalibration, e.message), statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null, searching = false) }
             } catch (e: Exception) {
+                ended = "failed: ${app.vela.core.net.NetTimes.why(e)}"
                 // The opening-soon search failed: what follows is not its answer, so its chip goes.
                 if (soonFor != null) _state.update { it.copy(openNowAuto = null) }
                 // Network/Google failure → fall back to the offline OSM index (POIs + address geocode, same
                 // as the straight-offline branch so an address still resolves when the scrape times out).
                 val offline = offlineSearch(q, near)
                 if (offline.isNotEmpty()) {
-                ended = "unreadable answer"
                     _state.update { it.copy(results = shownFromYou(it, offline), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false) }
                 } else if (isConnectivityError(e)) {
                     // A dead connection: if there's a downloaded area the query just didn't match it, else
-                ended = "failed: ${app.vela.core.net.NetTimes.why(e)}"
                     // point the user at the offline download instead of a raw "Unable to resolve host".
                     val haveArea = withContext(Dispatchers.IO) {
                         runCatching { offlinePoiStore.count() > 0 || addressStore.count() > 0 || addressStore.streetCount() > 0 }.getOrDefault(false)
@@ -3626,6 +3635,11 @@ class MapViewModel @Inject constructor(
                     _state.update { it.copy(status = appContext.getString(R.string.mapvm_search_failed_reason, e.message), statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null, searching = false) }
                 }
             }
+        }.also { job ->
+            job.invokeOnCompletion { e ->
+                val how = if (e == null) "$ended, ${_state.value.results.size} rows" else "left by the user or a newer search"
+                app.vela.core.net.NetTimes.search("done after ${android.os.SystemClock.elapsedRealtime() - askedMs} ms: $how")
+            }
         }
     }
 
@@ -3635,11 +3649,6 @@ class MapViewModel @Inject constructor(
      *  surfaces instead of a blank screen. */
     /** The downloaded places archives around [near], the ones the map draws (issue: offline
      *  "restaurants" found only the OSM pack's rows, far off, while closer places were on the map). */
-        }.also { job ->
-            job.invokeOnCompletion { e ->
-                val how = if (e == null) "$ended, ${_state.value.results.size} rows" else "left by the user or a newer search"
-                app.vela.core.net.NetTimes.search("done after ${android.os.SystemClock.elapsedRealtime() - askedMs} ms: $how")
-            }
     private suspend fun archivePlaces(q: String, near: LatLng?, stream: Boolean = false): List<Place> {
         val at = near ?: return emptyList()
         return app.vela.offline.PlacesArchiveSearch.around(placesStore, archiveHttp, q, at, stream)
@@ -9033,14 +9042,7 @@ class MapViewModel @Inject constructor(
                 if (a != null && app.vela.core.nostr.Zap.payUrl(a) == null) return@withContext R.string.settings_road_receive_bad
                 val check = a?.let { app.vela.core.nostr.Zap.checkAddress(http, it) }
                 if (check == app.vela.core.nostr.Zap.AddressCheck.NONE) return@withContext R.string.settings_road_receive_none
-                val profile = app.vela.core.nostr.NostrEvent.signed(
-                    app.vela.ui.RoadReportKey.secret(appContext), System.currentTimeMillis() / 1000, 0, emptyList(),
-                    app.vela.core.nostr.Zap.profileContent(a),
-                ) ?: return@withContext R.string.settings_road_receive_failed
-                val accepted = app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.PROFILE, profile)
-                android.util.Log.i("VelaRoadReports", "profile ${if (a == null) "cleared" else "published"}, accepted by $accepted relay(s)")
-                if (accepted == 0) return@withContext R.string.settings_road_receive_failed
-                app.vela.ui.RoadZap.setReceive(appContext, a)
+                if (!app.vela.ui.RoadZap.publish(appContext, http, a)) return@withContext R.string.settings_road_receive_failed
                 when (check) {
                     null -> R.string.settings_road_receive_removed
                     app.vela.core.nostr.Zap.AddressCheck.ZAPS -> R.string.settings_road_receive_zaps
@@ -9474,11 +9476,11 @@ class MapViewModel @Inject constructor(
      *  yet (Settings then shows a "nothing recorded" hint). */
     fun diagShareIntent(): android.content.Intent? = diagExporter.buildShareIntent()
 
-    /** A share/save intent for the saved-places list as a portable JSON file (via the
-     *  same FileProvider as the diag export), or null when nothing is saved. */
     /** Settings > Diagnostics > "Send a log": the log's short name, or null when it did not go. */
     suspend fun sendLog(note: String): String? = app.vela.diag.LogSender.send(http, withContext(Dispatchers.IO) { diagExporter.json(sent = true, note = note) })
 
+    /** A share/save intent for the saved-places list as a portable JSON file (via the
+     *  same FileProvider as the diag export), or null when nothing is saved. */
     fun exportSavedIntent(): android.content.Intent? {
         val places = savedStore.saved()
         if (places.isEmpty()) return null

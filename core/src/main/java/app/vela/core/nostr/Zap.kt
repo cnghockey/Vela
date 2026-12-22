@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * A NIP-57 zap of one event, paid through Nostr Wallet Connect. The steps: the author's profile
+ * A NIP-57 zap of one event, paid by the built-in zap wallet or through Nostr Wallet Connect. The steps: the author's profile
  * gives a Lightning address, its LNURL-pay endpoint gives a callback, the callback gives an
  * invoice for a signed zap request, and the wallet pays that invoice. The invoice is paid only
  * when it is a mainnet invoice for exactly the amount asked.
@@ -128,22 +128,24 @@ object Zap {
     /** A zap up to the point of paying: [Ready] holds a checked invoice, [Stopped] why there is
      *  none. Nothing has been paid in either case. */
     sealed interface Prepared {
-        class Ready(val invoice: String, val checked: Bolt11.Invoice, val info: WalletConnect.Info) : Prepared
+        /** [info] is the connected wallet's, null when the built-in wallet pays. */
+        class Ready(val invoice: String, val checked: Bolt11.Invoice, val info: WalletConnect.Info?) : Prepared
         class Stopped(val result: Result) : Prepared
     }
 
     /**
      * Blocking: everything before the payment of a zap of [eventId] (of [eventKind], by
-     * [recipient]) for [amountMsat], signed by [secret], to be paid by [wallet]. [relays] are
-     * asked for the recipient's profile and named for the receipt. Moves no money.
+     * [recipient]) for [amountMsat], signed by [secret], to be paid by [wallet], or by the
+     * built-in wallet when it is null. [relays] are asked for the recipient's profile and named
+     * for the receipt. Moves no money.
      */
     fun prepare(
         http: OkHttpClient, relays: List<String>, secret: ByteArray, recipient: String, eventId: String, eventKind: Int,
-        amountMsat: Long, wallet: WalletConnect.Connection,
+        amountMsat: Long, wallet: WalletConnect.Connection?,
     ): Prepared {
         fun stop(r: Result) = Prepared.Stopped(r)
-        val info = WalletConnect.info(http, wallet) ?: return stop(Result.Failed("no wallet info event"))
-        if (!info.canPay) return stop(Result.Failed("the wallet does not offer pay_invoice"))
+        val info = wallet?.let { WalletConnect.info(http, it) ?: return stop(Result.Failed("no wallet info event")) }
+        if (info?.canPay == false) return stop(Result.Failed("the wallet does not offer pay_invoice"))
         val profile = NostrRelays.fetch(http, relays, listOf(NostrRelays.authorsFilter(0, listOf(recipient))))
             .filter { it.pubkey == recipient && it.kind == 0 }
             .sortedByDescending { it.createdAt }
@@ -162,9 +164,20 @@ object Zap {
         return Prepared.Ready(pr, inv, info)
     }
 
-    /** Blocking: [wallet] pays the invoice [ready] holds. */
+    /** Blocking: an invoice of [sats] from the Lightning address [address], checked to be for that
+     *  amount, or null. No zap request goes with it: this is a plain payment. Moves no money. */
+    fun plainInvoice(http: OkHttpClient, address: String, sats: Long): String? {
+        val web = web(http)
+        val pay = payUrl(address)?.let { getJson(web, it) }?.let(::readPayInfo) ?: return null
+        val msat = sats * 1000
+        if (msat < pay.minMsat || msat > pay.maxMsat) return null
+        val pr = (getJson(web, invoiceUrl(pay, msat, null))?.get("pr") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+        return pr.takeIf { checkInvoice(it, msat) != null }
+    }
+
+    /** Blocking: the connected [wallet] pays the invoice [ready] holds. */
     fun pay(http: OkHttpClient, wallet: WalletConnect.Connection, ready: Prepared.Ready): Result =
-        when (val r = WalletConnect.payInvoice(http, wallet, ready.info, ready.invoice)) {
+        when (val r = WalletConnect.payInvoice(http, wallet, ready.info ?: return Result.Failed("no wallet info"), ready.invoice)) {
             is WalletConnect.PayResult.Paid -> Result.Paid(proves(ready.checked, r.preimage))
             is WalletConnect.PayResult.Failed -> Result.Failed("wallet: ${r.code}")
             WalletConnect.PayResult.NotSent -> Result.Failed("no relay took the request")
