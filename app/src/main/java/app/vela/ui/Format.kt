@@ -132,6 +132,15 @@ fun formatCad(cents: Int): String {
     val locale = if (AppLocale.effective().language == "fr") Locale.CANADA_FRENCH else Locale.CANADA
     return java.text.NumberFormat.getCurrencyInstance(locale).format(cents / 100.0)
 }
+
+/** [cents] as US dollars as a Canadian reads them: "US$7.25", or "7,25 $ US" in French. */
+fun formatUsd(cents: Int): String {
+    val french = AppLocale.effective().language == "fr"
+    val amount = java.text.NumberFormat.getNumberInstance(if (french) Locale.CANADA_FRENCH else Locale.CANADA)
+        .apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(cents / 100.0)
+    return if (french) "$amount\u00a0$\u00a0US" else "US$$amount"
+}
+
 /** Current speed as a (value, unit) pair for the speedometer, e.g. (65, "mph") —
  *  imperial vs metric follows the [Units] preference. */
 fun formatSpeed(metersPerSecond: Float): Pair<Int, String> =

@@ -22,9 +22,19 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** A toll a route pays: [cents] to [maxCents] for a two-axle car, and [feeCents] more for a driver
- *  with no transponder. */
-data class TollCharge(val name: String, val cents: Int, val feeCents: Int, val maxCents: Int = cents)
+/** A toll a route pays: [cents] to [maxCents] of [currency] for a two-axle car, and [feeCents] more
+ *  for a driver with no transponder. */
+data class TollCharge(
+    val name: String,
+    val cents: Int,
+    val feeCents: Int,
+    val maxCents: Int = cents,
+    val currency: String = "CAD",
+)
+
+/** What a route's tolls come to: the [charges] the toll files price. Not [complete] when the route
+ *  also drives a toll road they know and have no price for, so the total is a least one. */
+class TollPrice(val charges: List<TollCharge>, val complete: Boolean)
 
 /**
  * What a car pays on the toll roads in the toll file (`tolls.json`, SPEC 7, Toll prices), built by
@@ -34,37 +44,58 @@ data class TollCharge(val name: String, val cents: Int, val feeCents: Int, val m
  * band, and is held as the cheapest and dearest zone's rate, so the price is a range: the kilometers
  * driven on the road at each, plus the trip toll of each trip, with the per-trip fee for a driver
  * without a transponder beside it. A crossing (`kind` `crossing`, a toll bridge) costs the same
- * however much of it the route drives: its bands hold cents per crossing, not per kilometer. A trip
+ * however much of it the route drives: its bands hold cents per crossing, not per kilometer. A
+ * `gates` road is priced where it charges: each gate is a short piece of road and the units a car
+ * pays for driving it (a mile count, or 1), its bands hold cents per unit, and the sum is rounded
+ * once. A period can hold other bands for a driver with a given pass (`pass_bands`). A trip
  * is priced at the time it reaches the road, from the rate period in force on that day. A road with
  * no period in force that day shows no price, never an old one. Saturday and Sunday are the weekend;
  * a weekday holiday is priced as a weekday.
  */
 object Tolls {
-    @Volatile private var roads: List<Road> = emptyList()
+    /** The loaded roads, by the file they came from. */
+    @Volatile private var files: Map<String, List<Road>> = emptyMap()
+    private val roads: List<Road> get() = files.values.flatten()
 
     /** The roads loaded, for the diagnostics. */
     val roadCount: Int get() = roads.size
 
-    /** Replaces the loaded roads with those in [json]. False, keeping what is loaded, when the file
-     *  cannot be read. A road of a kind or currency this build does not price is left out. */
-    fun load(json: String): Boolean {
+    /** Replaces the roads loaded from [file] with those in [json]. False, keeping what is loaded,
+     *  when the file cannot be read. A road of a kind or currency this build does not price is left
+     *  out. */
+    @Synchronized
+    fun load(json: String, file: String = "tolls"): Boolean {
         val parsed = runCatching {
             Json.parseToJsonElement(json).jsonObject.getValue("roads").jsonArray.mapNotNull { Road.parse(it.jsonObject) }
         }.getOrNull() ?: return false
-        roads = parsed
+        files = files + (file to parsed)
         return true
     }
 
-    /** The tolls a car pays on [route] leaving at [nowMs] on a drive of [durationS]. */
-    fun charges(route: List<LatLng>, nowMs: Long, durationS: Double): List<TollCharge> {
+    /** The tolls a car pays on [route] leaving at [nowMs] on a drive of [durationS], for a driver
+     *  with [pass] (a key of `pass_bands`), or with none of those passes. */
+    fun charges(route: List<LatLng>, nowMs: Long, durationS: Double, pass: String? = null): List<TollCharge> =
+        price(route, nowMs, durationS, pass).charges
+
+    /** As [charges], with whether they are all the tolls the files know on [route]. */
+    fun price(route: List<LatLng>, nowMs: Long, durationS: Double, pass: String? = null): TollPrice {
+        val none = TollPrice(emptyList(), true)
         val held = roads
-        if (route.size < 2 || held.isEmpty()) return emptyList()
+        if (route.size < 2 || held.isEmpty()) return none
         val near = held.filter { r -> route.any { r.inBox(it) } }
-        if (near.isEmpty()) return emptyList()
+        if (near.isEmpty()) return none
         val cum = RouteProjection.cumulative(route)
-        val total = cum.last()
-        if (total <= 0.0) return emptyList()
-        return near.mapNotNull { it.charge(route, cum, nowMs, durationS) }
+        if (cum.last() <= 0.0) return none
+        val driven = Driven(route, cum)
+        var complete = true
+        val charges = near.mapNotNull { road ->
+            val passed = road.passed(driven)
+            if (passed.isEmpty()) return@mapNotNull null
+            val charge = road.charge(passed, cum.last(), nowMs, durationS, pass)
+            if (charge == null) complete = false
+            charge?.takeIf { it.maxCents > 0 || it.feeCents > 0 }
+        }
+        return TollPrice(charges, complete)
     }
 
     internal class Band(val fromMinute: Int, val minCentsPerKm: Double, val maxCentsPerKm: Double)
@@ -76,11 +107,14 @@ object Tolls {
         val feeCents: Int,
         /** Keyed by direction ("east", "west" or "any"), then "weekday" or "weekend". */
         val bands: Map<String, Map<String, List<Band>>>,
+        /** The bands of a driver with a pass that changes the price, by pass. */
+        val passBands: Map<String, Map<String, Map<String, List<Band>>>> = emptyMap(),
     ) {
-        /** The cheapest and dearest rate, in cents per kilometer (per crossing on a crossing road),
-         *  for a car entering at [t]. */
-        fun rateRange(eastbound: Boolean, t: ZonedDateTime): Pair<Double, Double>? {
-            val byDay = bands[if (eastbound) "east" else "west"] ?: bands["any"] ?: return null
+        /** The cheapest and dearest rate, in cents per kilometer (per crossing on a crossing road,
+         *  per unit on a gates road), for a car entering at [t] with [pass]. */
+        fun rateRange(eastbound: Boolean, t: ZonedDateTime, pass: String? = null): Pair<Double, Double>? {
+            val own = passBands[pass] ?: bands
+            val byDay = own[if (eastbound) "east" else "west"] ?: own["any"] ?: return null
             val weekend = t.dayOfWeek == DayOfWeek.SATURDAY || t.dayOfWeek == DayOfWeek.SUNDAY
             val list = byDay[if (weekend) "weekend" else "weekday"]?.takeIf { it.isNotEmpty() } ?: return null
             val minute = t.hour * 60 + t.minute
@@ -90,18 +124,20 @@ object Tolls {
         }
     }
 
+    /** A route's points every [STEP_M], worked out once for all the roads. */
+    internal class Driven(private val route: List<LatLng>, private val cum: DoubleArray) {
+        val points: List<LatLng> = List((cum.last() / STEP_M).toInt() + 1) { RouteProjection.pointAt(route, cum, it * STEP_M) }
+        fun bearingAt(i: Int): Double = RouteProjection.bearingAt(route, cum, i * STEP_M)
+    }
+
     /** A trip on a road: where it starts along the route, how long it is, and which way. */
     internal class Run(val startM: Double, val lengthM: Double, val eastbound: Boolean)
 
-    internal class Road(
-        val id: String,
-        val name: String,
-        val zone: ZoneId,
-        private val box: DoubleArray,
-        lines: List<List<LatLng>>,
-        val periods: List<Period>,
-        private val perCrossing: Boolean = false,
-    ) {
+    /** A trip through one gate, and the units it pays. */
+    internal class Passed(val run: Run, val units: Double)
+
+    /** Pieces of road in the direction of traffic. A stretch on them counts from [minRunM]. */
+    internal class Track(private val box: DoubleArray, lines: List<List<LatLng>>, private val minRunM: Double) {
         private class Seg(val a: LatLng, val b: LatLng, val heading: Double)
 
         /** The road's pieces, by the grid cell their box touches. */
@@ -116,70 +152,84 @@ object Tolls {
 
         fun inBox(p: LatLng): Boolean = p.lat in box[0]..box[2] && p.lng in box[1]..box[3]
 
-        fun period(day: LocalDate): Period? = periods.lastOrNull { !day.isBefore(it.effective) && !day.isAfter(it.validUntil) }
-
         private fun onRoad(p: LatLng, heading: Double): Boolean =
             grid[key(cell(p.lat), cell(p.lng))]?.any { s ->
                 angleBetween(heading, s.heading) <= HEADING_TOLERANCE_DEG && distanceToSegM(p, s.a, s.b) <= ON_M
             } == true
 
-        /** The stretches of [route] driven on the road, in order. */
-        fun runs(route: List<LatLng>, cum: DoubleArray): List<Run> {
-            val total = cum.last()
+        /** The stretches of [driven] on the road, in order. */
+        fun runs(driven: Driven): List<Run> {
             val out = ArrayList<Run>()
-            var start = -1.0
-            var last = -1.0
+            var start = -1
+            var last = -1
             fun close() {
-                if (start >= 0.0 && last - start + STEP_M >= MIN_RUN_M) {
-                    val a = RouteProjection.pointAt(route, cum, start)
-                    val b = RouteProjection.pointAt(route, cum, last)
-                    out += Run(start, last - start + STEP_M, b.lng > a.lng)
+                val lengthM = (last - start + 1) * STEP_M
+                if (start >= 0 && lengthM >= minRunM) {
+                    out += Run(start * STEP_M, lengthM, driven.points[last].lng > driven.points[start].lng)
                 }
-                start = -1.0
+                start = -1
             }
-            var s = 0.0
-            while (s <= total) {
-                val p = RouteProjection.pointAt(route, cum, s)
-                if (inBox(p) && onRoad(p, RouteProjection.bearingAt(route, cum, s))) {
-                    if (start < 0.0) start = s else if (s - last > GAP_M) { close(); start = s }
-                    last = s
-                } else if (start >= 0.0 && s - last > GAP_M) close()
-                s += STEP_M
+            driven.points.forEachIndexed { i, p ->
+                if (inBox(p) && onRoad(p, driven.bearingAt(i))) {
+                    if (start < 0) start = i else if ((i - last) * STEP_M > GAP_M) { close(); start = i }
+                    last = i
+                } else if (start >= 0 && (i - last) * STEP_M > GAP_M) close()
             }
             close()
             return out
         }
+    }
 
-        /** The road's toll on [route], or null when the route is not on it or a trip on it falls on
-         *  a day no period covers. */
-        fun charge(route: List<LatLng>, cum: DoubleArray, nowMs: Long, durationS: Double): TollCharge? {
-            val runs = runs(route, cum)
-            if (runs.isEmpty()) return null
-            val total = cum.last()
-            var low = 0
-            var high = 0
+    /** Where a road charges: a stretch of [track], for [units], or for its length when null. */
+    internal class Gate(val track: Track, val units: Double?)
+
+    internal class Road(
+        val id: String,
+        val name: String,
+        val zone: ZoneId,
+        private val currency: String,
+        private val box: DoubleArray,
+        private val gates: List<Gate>,
+        val periods: List<Period>,
+    ) {
+        fun inBox(p: LatLng): Boolean = p.lat in box[0]..box[2] && p.lng in box[1]..box[3]
+
+        fun period(day: LocalDate): Period? = periods.lastOrNull { !day.isBefore(it.effective) && !day.isAfter(it.validUntil) }
+
+        /** The stretches of [driven] this road charges for. */
+        fun passed(driven: Driven): List<Passed> = gates.flatMap { g ->
+            g.track.runs(driven).map { Passed(it, g.units ?: (it.lengthM / 1000.0)) }
+        }
+
+        /** The road's toll for [passed], or null when one of them has no price: it falls on a day
+         *  no period covers. Never below zero: a gate of negative units takes back another's
+         *  charge. */
+        fun charge(passed: List<Passed>, totalM: Double, nowMs: Long, durationS: Double, pass: String?): TollCharge? {
+            var low = 0.0
+            var high = 0.0
             var fee = 0
-            for (r in runs) {
-                val entry = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs + (r.startM / total * durationS * 1000.0).toLong()), zone)
+            for (x in passed) {
+                val entry = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs + (x.run.startM / totalM * durationS * 1000.0).toLong()), zone)
                 val p = period(entry.toLocalDate()) ?: return null
-                val (min, max) = p.rateRange(r.eastbound, entry) ?: return null
-                val units = if (perCrossing) 1.0 else r.lengthM / 1000.0
-                low += (units * min).roundToInt() + p.tripCents
-                high += (units * max).roundToInt() + p.tripCents
+                val (min, max) = p.rateRange(x.run.eastbound, entry, pass) ?: return null
+                low += x.units * min + p.tripCents
+                high += x.units * max + p.tripCents
                 fee += p.feeCents
             }
-            return TollCharge(name, low, fee, high)
+            return TollCharge(name, low.roundToInt().coerceAtLeast(0), fee, high.roundToInt().coerceAtLeast(0), currency)
         }
 
         companion object {
             fun parse(o: JsonObject): Road? = runCatching {
                 val kind = o.str("kind")
-                if (kind !in setOf("distance", "crossing") || o.str("currency") != "CAD") return null
+                val currency = o.str("currency")
+                if (kind !in setOf("distance", "crossing", "gates") || currency !in setOf("CAD", "USD")) return null
                 val box = o.getValue("box").jsonArray.map { it.jsonPrimitive.double }.toDoubleArray()
                 require(box.size == 4)
-                val lines = o.getValue("lines").jsonArray.map { l ->
-                    l.jsonPrimitive.content.split(' ').map { p -> p.split(',').let { LatLng(it[0].toDouble(), it[1].toDouble()) } }
-                }
+                val gates = if (kind == "gates") o.getValue("gates").jsonArray.map { it.jsonObject }.map { g ->
+                    val lines = lines(g)
+                    Gate(Track(boxOf(lines), lines, g.getValue("min_m").jsonPrimitive.double), g.getValue("units").jsonPrimitive.double)
+                } else listOf(Gate(Track(box, lines(o), MIN_RUN_M), if (kind == "crossing") 1.0 else null))
                 val periods = o.getValue("periods").jsonArray.map { pe ->
                     val p = pe.jsonObject
                     Period(
@@ -187,18 +237,31 @@ object Tolls {
                         LocalDate.parse(p.str("valid_until")),
                         p.getValue("trip_cents").jsonPrimitive.int,
                         p.getValue("fee_cents").jsonPrimitive.int,
-                        p.getValue("bands").jsonObject.mapValues { (_, byDay) ->
-                            byDay.jsonObject.mapValues { (_, list) ->
-                                list.jsonArray.map { b ->
-                                    val a = b as JsonArray
-                                    Band(a[0].jsonPrimitive.int, a[1].jsonPrimitive.double, a[2].jsonPrimitive.double)
-                                }
-                            }
-                        },
+                        bands(p.getValue("bands").jsonObject),
+                        p["pass_bands"]?.jsonObject?.mapValues { (_, b) -> bands(b.jsonObject) }.orEmpty(),
                     )
                 }.sortedBy { it.effective }
-                Road(o.str("id"), o.str("name"), ZoneId.of(o.str("zone")), box, lines, periods, kind == "crossing")
+                Road(o.str("id"), o.str("name"), ZoneId.of(o.str("zone")), currency, box, gates, periods)
             }.getOrNull()
+
+            private fun bands(o: JsonObject): Map<String, Map<String, List<Band>>> = o.mapValues { (_, byDay) ->
+                byDay.jsonObject.mapValues { (_, list) ->
+                    list.jsonArray.map { b ->
+                        val a = b as JsonArray
+                        Band(a[0].jsonPrimitive.int, a[1].jsonPrimitive.double, a[2].jsonPrimitive.double)
+                    }
+                }
+            }
+
+            private fun lines(o: JsonObject): List<List<LatLng>> = o.getValue("lines").jsonArray.map { l ->
+                l.jsonPrimitive.content.split(' ').map { p -> p.split(',').let { LatLng(it[0].toDouble(), it[1].toDouble()) } }
+            }
+
+            /** The box of [lines], with a margin past [ON_M]. */
+            private fun boxOf(lines: List<List<LatLng>>): DoubleArray {
+                val all = lines.flatten()
+                return doubleArrayOf(all.minOf { it.lat } - PAD, all.minOf { it.lng } - PAD, all.maxOf { it.lat } + PAD, all.maxOf { it.lng } + PAD)
+            }
 
             private fun JsonObject.str(k: String) = getValue(k).jsonPrimitive.content
         }

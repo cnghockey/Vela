@@ -17,11 +17,13 @@ import java.util.concurrent.TimeUnit
  * The toll price file ([Tolls], SPEC 7, Toll prices): a copy bundled in `assets/tolls.json`, and
  * a newer one from the `tolls` release, which [refresh] downloads to `filesDir/tolls/` when the
  * manifest's version beats what is installed. The newest by version is loaded. The file is small,
- * so it is read whole.
+ * so it is read whole. The toll roads around New York are a second bundled file,
+ * `assets/tolls_us.json`, so a newer download of the first one does not take them away.
  */
 object TollFile {
     private const val BUNDLED = "tolls.json"
     private const val BUNDLED_VER = "tolls_version.txt"
+    private const val BUNDLED_US = "tolls_us.json"
 
     /** Raised each time a file is loaded, so a route row works out its toll again. A flow, not
      *  snapshot state: the launch loader in `VelaApp` first touches this object on a worker
@@ -48,7 +50,9 @@ object TollFile {
         if (!useDownload) runCatching { downloaded(context).delete(); downloadedVer(context).delete() }
         val text = if (useDownload) runCatching { downloaded(context).readText() }.getOrNull()
             else runCatching { context.assets.open(BUNDLED).bufferedReader().use { it.readText() } }.getOrNull()
-        if (text != null && Tolls.load(text)) loads.update { it + 1 }
+        val us = runCatching { context.assets.open(BUNDLED_US).bufferedReader().use { it.readText() } }.getOrNull()
+        val loaded = text != null && Tolls.load(text)
+        if ((us != null && Tolls.load(us, BUNDLED_US)) || loaded) loads.update { it + 1 }
     }
 
     private val http: OkHttpClient by lazy {

@@ -105,6 +105,7 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
             onCheckedChange = { app.vela.ui.TollTransponder.set(context, it) },
             hint = stringResource(R.string.settings_toll_transponder_hint),
         )
+        TollPassRow()
         // Asks before a drive with tolls starts (issue #909), off by default.
         ToggleRow(
             label = stringResource(R.string.settings_toll_warning),
@@ -745,6 +746,41 @@ private fun MediaControlsRow() {
                 onClick = { openAccess() },
             ) { Text(stringResource(R.string.settings_media_controls_open_access)) }
         }
+    }
+}
+
+/** Which E-ZPass the driver has, for the toll prices around New York ([app.vela.ui.TollPass]). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun TollPassRow() {
+    val context = LocalContext.current
+    val pass = app.vela.ui.TollPass
+    androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.settings_toll_pass), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(6.dp))
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val focus = remember { List(pass.OPTIONS.size) { FocusRequester() } }
+            pass.OPTIONS.forEachIndexed { i, value ->
+                FilterChip(
+                    selected = pass.held.value == value,
+                    onClick = { pass.set(context, value) },
+                    label = {
+                        Text(
+                            stringResource(
+                                when (value) {
+                                    pass.NEW_YORK -> R.string.settings_toll_pass_new_york
+                                    pass.NEW_JERSEY -> R.string.settings_toll_pass_new_jersey
+                                    else -> R.string.settings_toll_pass_none
+                                },
+                            ),
+                        )
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.dpadHighlight(CircleShape).dpadRowSibling(focus, i),
+                )
+            }
+        }
+        Hint(stringResource(R.string.settings_toll_pass_hint))
     }
 }
 

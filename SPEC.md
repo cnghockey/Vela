@@ -242,7 +242,7 @@ The main classes by package. Parentheses name a class inside the preceding file.
   `PipTurnCard`, `PreferButtons`, `PuckStyle`, `QuickChipsPref`, `RegionUpdates`, `ResultTapZoom`, `ReviewsOnTap`, `RoadLabel`,
   `RoadNumbers`, `RouteBarPref`, `RouteLineWidth`, `RoutePicker`, `RouteTrafficOnTap`, `RouteTrail`, `SatelliteLayer`, `ShowReviews`,
   `SimLocation`, `SmoothZoom`, `SpeechPreload`, `SpeedCamWarn`, `SpeedCams`, `SpeedDisplay`,
-  `SpeedingAlert`, `SpokenDetail`, `SpokenRoadNames`, `StartView`, `TollWarning`, `Topography`, `Traffic`,
+  `SpeedingAlert`, `SpokenDetail`, `SpokenRoadNames`, `StartView`, `TollPass`, `TollWarning`, `Topography`, `Traffic`,
   `TransitLayer`, `TurnDeclutterPref`, `UiScale`, `Units`, `VoiceSearch`, `WhatsNew`.
 - `MemoryPressure`, `PipMode`, `ConstrainedNetwork` and `DriveAlerts` hold runtime state, not a
   pref. `DriveAlerts` starts on first use (4.7, Alerts from the fixes).
@@ -1158,6 +1158,7 @@ the page fills it after load, and a small stub sits beside it.
 | Navigation > Show upcoming speed limit changes | `SpeedDisplay.upcomingOn`, `speed_upcoming_on`, false; `SpeedDisplay.upcomingMeters`, `speed_upcoming_m`, 300 | previews the next speed limit change and distance ahead (100 to 1,000 m) along the active route on the phone and car screen |
 | Android Auto > Lane guidance on the car screen | `CarLanes.on`, `car_lanes_on`, true | lanes on the car's turn card and the cluster's step (10.6); the car's settings have the same switch |
 | Android Auto > Road ahead bar on the car screen | `RouteBarPref.carOn`, `car_route_bar_on`, false | the road-ahead strip on the car map (10.6, The map), whatever the phone's switch says |
+| Navigation > My E-ZPass | `TollPass.held`, `toll_ezpass`, empty | the pass that sets the price on New York's toll roads: none or another state's, `ny` or `nj` (4.3, The toll roads around New York) |
 | Navigation > Warn before a route with tolls | `TollWarning.on`, `toll_warning`, off | Start asks first on a drive with tolls: avoid them this trip or continue (4.3, Avoids, Toll warning) |
 | Map > Where the map opens | `StartView.mode`, `start_view`, `here` | the view the map starts on: `here`, `last`, `home`, `place` or `drive`, which is `here` in driving mode (4.7, Where the map opens and Driving mode) |
 | Map > Names on the map | `MapNames.mode`, `map_names`, `english_latin` | which name a road or place label shows for a Latin-script UI: English then the basemap's romanized name, English then the local name, the local name alone, or local and English (4.10, the label rules); rides `styleKey` |
@@ -2341,7 +2342,8 @@ through what the plan avoided. They apply to DRIVE.
   (`DepartPick`, snapshot state) on the main thread for the same reason.
 - The toll file: `{version, generated, note, roads: [...]}`, a road `{id, name, currency, zone,
   box: [S,W,N,E], kind, lines_source, lines, periods}` with `kind` `distance` or `crossing` and
-  `currency` `CAD` (a road of another kind or currency is left out), and a period `{effective,
+  `currency` `CAD` or `USD` (a road of another kind or currency is left out; `gates` is the kind
+  of the next entry), and a period `{effective,
   valid_until, source, trip_cents, fee_cents, bands}`, bands keyed `east`, `west` or `any`, then
   `weekday` or `weekend`, as `[start minute, least cents/km, most cents/km]` (cents per crossing
   on a `crossing` road). A route is checked against a road only when one of its points is in the
@@ -2368,6 +2370,32 @@ through what the plan avoided. They apply to DRIVE.
   river pays nothing. The A-25 grid prices a holiday as a weekend day; Vela prices a weekday
   holiday as a weekday. `TollFile` loads the newer of the bundled copy and the one downloaded
   from the `tolls` release, and loads a download before keeping it.
+- The toll roads around New York: a second bundled file, `assets/tolls_us.json`, loaded beside the
+  first (`Tolls.load(json, file)` replaces only the roads of the file it names), so a downloaded
+  `tolls.json` does not take them away. `scripts/build-us-tolls.py` writes it from
+  `tools/tolls/us-roads.json` and OpenStreetMap; no job refreshes it. Its roads are of the kind
+  `gates`: they charge at gantries, so a road holds `gates: [{units, min_m, lines}]`, each gate a
+  few hundred meters of road through the gantry in each direction that pays. A route has gone
+  through a gate when it drove `min_m` of it (half a line), and pays its `units` times the band's
+  cents per unit. The sum is rounded once per road and is never below zero. On the Thruway's
+  distance part the units are the miles between two exits, since it charges for each stretch and
+  rounds the whole; on a bridge they are 1. The gate at exit 25A has negative units, because a
+  trip to or from I-88 does not pay for the miles between exits 24 and 25A.
+  A period can hold `pass_bands`, the bands of a driver with a given pass. `TollPass` (Settings >
+  Navigation > My E-ZPass) picks them: a New York E-ZPass lowers the Thruway's and the MTA's tolls,
+  a New York or New Jersey one the Port Authority's, and a pass from any other state pays the mail
+  price everywhere, as no pass does. "I have a toll transponder" does nothing here.
+  Priced for a car: the Thruway from Woodbury to Pennsylvania with the Berkshire spur, its fixed
+  tolls (Harriman, Yonkers, New Rochelle, the Grand Island bridges, the Mario Cuomo Bridge), the
+  Port Authority's six crossings into New York, with their peak hours, and the MTA's nine bridges
+  and tunnels, both ways. The Thruway's and the Port Authority's 2027 rates are in the file and end
+  2027-12-31. The MTA's end 2027-02-28: its plan has an increase soon after.
+  The road `unpriced` has gates and no period: the turnpikes of New Jersey, Pennsylvania and
+  Massachusetts, the Garden State Parkway, the Hudson Valley's and the border's bridges, and the
+  ways into Manhattan's congestion zone. A route through one, or through a road whose rates have
+  ended, makes `TollPrice.complete` false, and the row says "Toll at least $B" when it has another
+  price to show. With no other price it stays "May have tolls".
+  US dollars read "US$7.25" (`formatUsd`) and stand after the Canadian ones, never added to them.
 - Toll warning (`TollWarning`, off by default, issue #909). Start in either chooser goes through
   `tollCheckedStart`. It asks first when `TollWarning.shouldAsk` holds: the setting is on, the
   trip is a drive, the Avoid tolls chip is off, and the active route has `Route.tolls`
@@ -8581,6 +8609,7 @@ exists and shows one status line asking the user to download those regions again
 | Address overlay | `address-overlays.yml`, `scripts/build-address-region.sh` | `address-overlays` | `address-overlay-manifest.json` | 90 days | streamed |
 | Maxspeed overlay | `maxspeed-overlays.yml`, `scripts/build-maxspeed-region.sh` | `maxspeed-overlays` | `maxspeed-overlay-manifest.json` | 90 days | streamed |
 | ALPR cameras | `flock-cameras.yml`, `scripts/build-flock-cameras.py` | `flock-cameras` | `flock-manifest.json` | Mondays 08:17 UTC | bundled asset, refreshed at launch |
+| Toll prices, New York (4.3) | by hand, `scripts/build-us-tolls.py`, source `tools/tolls/us-roads.json` | none | none | when an operator changes its rates | bundled asset only |
 | Toll prices (4.3) | `tolls.yml`, `scripts/build-tolls.py`, source `tools/tolls/roads.json` | `tolls` | `tolls-manifest.json` | checked Mondays 09:41 UTC, published when it changed | bundled asset, refreshed at launch |
 | UK fuel prices (5.8) | `fuel-gb.yml`, `tools/build-fuel-gb.py` | `fuel-gb` | `fuel-gb-manifest.json` | checked hourly, published when the source changed | `fuelgb/`, checked at most every 3 h when a UK gas station needs a price |
 | Glyphs | `scripts/build-map-fonts.sh` | `map-fonts`, asset `map-fonts.zip` | none | by hand | `glyphs/<stack>/<range>.pbf` |

@@ -575,6 +575,20 @@ hand, each with the last day it is used: 31 January 2027 for the A-30, whose rat
 31 May 2027 for the A-25, whose grid changes each 1 June. A rate not renewed by then lapses the
 same way. The roads' lines come from OpenStreetMap.
 
+A second file, which ships in the app, holds the toll roads around New York: the New York State
+Thruway, the Port Authority's six crossings and the MTA's nine bridges and tunnels, in US dollars.
+These charge at gantries, so each has a gate, a few hundred meters of road through the gantry in the
+direction that pays, and a route pays for the gates it drives through. The Thruway counts the miles
+between exits and rounds the whole trip once, which gives the price on its own rate charts. The
+price depends on the E-ZPass. The Thruway and the MTA give their low price only to a New York pass,
+the Port Authority to a New York or a New Jersey one, and a pass from anywhere else pays what a car
+billed by mail pays. "My E-ZPass" (Settings > Navigation) says which you have, and starts at none.
+With such a pass the Port Authority costs more in its peak hours. When the route also drives a toll
+road Vela knows and has no price for, such as the New Jersey Turnpike or the streets into
+Manhattan's congestion zone, the row says "Toll at least". The Thruway's and the Port Authority's
+rates are in the file until 31 December 2027, and the MTA's until 28 February 2027, since it plans
+an increase soon after.
+
 "Warn before a route with tolls" (Settings > Navigation, off by default) makes Start ask first
 on a drive whose route says "May have tolls" or shows a toll price. The question gives the price
 when Vela has one. "Avoid tolls this trip" plans the trip again without tolls and keeps the
@@ -921,8 +935,8 @@ steps, then on a few real trips with the step list read by hand
 - With Google down or off, an avoid is honored only by the on-phone router in a downloaded
   region or by Valhalla's car route, each within 4 s. Valhalla takes no trip with stops, and its
   options are preferences, so where no other way reaches it gives no avoiding route.
-- Toll prices exist only for the roads in the toll file: Highway 407 ETR and the A-25 and A-30
-  bridges. Every other toll Google marks says "May have tolls", and a charge Google does not
+- Toll prices exist only for the roads in the toll files: Highway 407 ETR, the A-25 and A-30
+  bridges, and the toll roads around New York. Every other toll Google marks says "May have tolls", and a charge Google does not
   mark says nothing. A holiday on a weekday is priced as a weekday, though the A-25's grid
   prices it as a weekend day.
 - The open router's alternates share one calibration and Google's single traffic ratio, so two

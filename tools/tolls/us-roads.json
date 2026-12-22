@@ -1,0 +1,839 @@
+{
+ "version": 20261222,
+ "zone": "America/New_York",
+ "note": "Toll prices for Vela Maps. Road lines from OpenStreetMap, ODbL. Rates from each period's source.",
+ "unpriced": {
+  "why": "toll roads around these with no price here: a route that also drives one gets a least price",
+  "names": [
+   "New Jersey Turnpike",
+   "Garden State Parkway",
+   "Pennsylvania Turnpike",
+   "Massachusetts Turnpike",
+   "Bear Mountain Bridge",
+   "Newburgh-Beacon",
+   "Mid-Hudson Bridge",
+   "Kingston.Rhinecliff",
+   "Rip Van Winkle",
+   "Atlantic Beach Bridge",
+   "Interstate 78 Toll Bridge",
+   "Portland-Columbia",
+   "Milford-Montague",
+   "Dingmans",
+   "Peace Bridge",
+   "Queenston.Lewiston",
+   "Lewiston.Queenston",
+   "Rainbow Bridge",
+   "Whirlpool"
+  ],
+  "refs": ["I 84;NY 52", "US 44;NY 55", "NY 199", "I 78 EXPR"],
+  "every_km": 4,
+  "manhattan": [40.735, -73.99],
+  "entries": [[40.76292, -74.011, 119], [40.7274, -74.021, 102], [40.74528, -73.96426, 312]]
+ },
+ "roads": [
+  {
+   "id": "ny-thruway-woodbury-23",
+   "name": "New York State Thruway",
+   "gates": [
+    {
+     "what": "Woodbury gantry, between the ramps of exit 16: exit 15 to exit 16 for a car that drives past exit 16",
+     "units": 14.75,
+     "at": [[41.30838, -74.12622, 48], [41.31, -74.12379, 230]],
+     "m": 90
+    },
+    {"what": "exit 16 to exit 17", "units": 14.9, "at": [[41.36793, -74.10159, 10], [41.36796, -74.10184, 189]]},
+    {"what": "exit 17 to exit 18", "units": 15.91, "at": [[41.57453, -74.08485, 347], [41.57446, -74.08524, 167]]},
+    {"what": "exit 18 to exit 19", "units": 15.36, "at": [[41.79738, -74.05157, 0], [41.79738, -74.05221, 181]]},
+    {"what": "exit 19 to exit 20", "units": 9.88, "at": [[41.98606, -74.00725, 17], [41.98611, -74.00748, 197]]},
+    {"what": "exit 20 to exit 21", "units": 12.64, "at": [[42.15223, -73.94325, 22], [42.15231, -73.94348, 203]]},
+    {"what": "exit 21 to exit 21B", "units": 10.64, "at": [[42.29168, -73.8746, 354], [42.29151, -73.87577, 169]]},
+    {"what": "exit 21B to exit 21A", "units": 9.07, "at": [[42.45279, -73.81097, 6], [42.45281, -73.81125, 185]]},
+    {"what": "exit 21A to exit 22", "units": 1.33, "at": [[42.52422, -73.78857, 9], [42.52425, -73.78884, 189]]},
+    {"what": "exit 22 to exit 23", "units": 6.99, "at": [[42.56397, -73.78871, 345], [42.56391, -73.78899, 165]]},
+    {
+     "what": "Berkshire Connector, exit 21A to B1, on the Castleton-on-Hudson Bridge",
+     "units": 6.58,
+     "at": [[42.50843, -73.7704, 112], [42.50857, -73.7704, 292]]
+    },
+    {"what": "B1 to B2", "units": 8.51, "at": [[42.48032, -73.62553, 120], [42.48079, -73.62519, 298]]},
+    {"what": "B2 to the Canaan gantry", "units": 9.19, "at": [[42.40149, -73.51127, 116], [42.40177, -73.51104, 302]]}
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.21,
+     "ny": 4.69
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.61,
+     "ny": 4.92
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-castleton",
+   "name": "Castleton-on-Hudson Bridge",
+   "gates": [{"what": "the bridge, charged on top of the miles", "units": 1, "at": [[42.50843, -73.7704, 112], [42.50857, -73.7704, 292]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 114,
+     "ny": 65
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gantry-rate-toll-charts.pdf",
+     "other": 119,
+     "ny": 68
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-harriman",
+   "name": "New York State Thruway (Harriman)",
+   "gates": [
+    {
+     "what": "the ramps of exit 16 to and from the south, both ways",
+     "units": 1,
+     "at": [[41.30777, -74.1259, 90], [41.30995, -74.1251, 215]],
+     "m": 90
+    }
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 219,
+     "ny": 125
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gantry-rate-toll-charts.pdf",
+     "other": 229,
+     "ny": 131
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-yonkers",
+   "name": "New York State Thruway (Yonkers)",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.9801, -73.8551, 23], [40.9801, -73.8553, 203]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 219,
+     "ny": 125
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gantry-rate-toll-charts.pdf",
+     "other": 229,
+     "ny": 131
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-new-rochelle",
+   "name": "New England Thruway (New Rochelle)",
+   "gates": [
+    {
+     "what": "northbound only, the main road and the ramp of exit 17",
+     "units": 1,
+     "at": [[40.92916, -73.76627, 62], [40.9286, -73.7664, 60]],
+     "m": 150
+    }
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 305,
+     "ny": 174
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gantry-rate-toll-charts.pdf",
+     "other": 320,
+     "ny": 183
+    }
+   ]
+  },
+  {
+   "id": "ny-mario-cuomo-bridge",
+   "name": "Governor Mario M. Cuomo Bridge",
+   "gates": [{"what": "toward New York City only", "units": 1, "at": [[41.07087, -73.888, 91]], "m": 600}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gmmcb-toll-charts.pdf",
+     "other": 1269,
+     "ny": 725
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gmmcb-toll-charts.pdf",
+     "other": 1356,
+     "ny": 775
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-23-24",
+   "name": "New York State Thruway",
+   "gates": [{"what": "exit 23 to exit 24", "units": 1, "at": [[42.64944, -73.81301, 311], [42.64929, -73.8132, 131]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 49,
+     "ny": 28
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 51,
+     "ny": 29
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-24-25",
+   "name": "New York State Thruway",
+   "gates": [
+    {"what": "exit 24 to exit 25", "units": 1, "at": [[42.72422, -73.88684, 314], [42.72409, -73.88702, 134]]},
+    {
+     "what": "credit: a trip that enters or leaves at exit 25A pays nothing between 24 and 26",
+     "units": -1,
+     "at": [[42.7892, -74.01362, 40], [42.78941, -74.01685, 113]],
+     "m": 90
+    }
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 49,
+     "ny": 28
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 51,
+     "ny": 29
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-25-25a",
+   "name": "New York State Thruway",
+   "gates": [
+    {
+     "what": "exit 25 to exit 25A, for a car that drives past exit 25A",
+     "units": 1,
+     "at": [[42.78905, -74.01525, 339], [42.78955, -74.0157, 161]],
+     "m": 90
+    }
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 41,
+     "ny": 23
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 43,
+     "ny": 25
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-25a-34a",
+   "name": "New York State Thruway",
+   "gates": [
+    {
+     "what": "exit 25A to exit 26, for a car that drives past exit 25A",
+     "units": 3.4,
+     "at": [[42.78905, -74.01525, 339], [42.78955, -74.0157, 161]],
+     "m": 90
+    },
+    {"what": "exit 26 to exit 27", "units": 11.37, "at": [[42.87351, -74.0544, 295], [42.87334, -74.05451, 115]]},
+    {"what": "exit 27 to exit 28", "units": 8.58, "at": [[42.93295, -74.24421, 278], [42.93277, -74.24425, 98]]},
+    {"what": "exit 28 to exit 29", "units": 11.93, "at": [[42.93053, -74.41809, 229], [42.93021, -74.41775, 52]]},
+    {"what": "exit 29 to exit 29A", "units": 16.52, "at": [[42.94049, -74.6273, 321], [42.94036, -74.62751, 141]]},
+    {"what": "exit 29A to exit 30", "units": 9.08, "at": [[43.00885, -74.86819, 249], [43.00863, -74.86807, 68]]},
+    {"what": "exit 30 to exit 31", "units": 13.15, "at": [[43.03792, -75.05012, 327], [43.03779, -75.0504, 147]]},
+    {"what": "exit 31 to exit 32", "units": 10.52, "at": [[43.12956, -75.25618, 305], [43.12946, -75.25627, 125]]},
+    {"what": "exit 32 to exit 33", "units": 9.34, "at": [[43.12976, -75.45052, 288], [43.12945, -75.45065, 107]]},
+    {"what": "exit 33 to exit 34", "units": 8.79, "at": [[43.12123, -75.62783, 248], [43.12105, -75.62774, 68]]},
+    {"what": "exit 34 to exit 34A", "units": 15.08, "at": [[43.09403, -75.82656, 269], [43.09371, -75.82655, 89]]}
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.21,
+     "ny": 4.69
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.61,
+     "ny": 4.92
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-34a-35",
+   "name": "New York State Thruway",
+   "gates": [{"what": "exit 34A to exit 35", "units": 1, "at": [[43.09458, -76.05781, 268], [43.09431, -76.0578, 88]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 19,
+     "ny": 11
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 20,
+     "ny": 12
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-35-36",
+   "name": "New York State Thruway",
+   "gates": [{"what": "exit 35 to exit 36", "units": 1, "at": [[43.09243, -76.11056, 276], [43.09225, -76.11058, 96]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 33,
+     "ny": 19
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 34,
+     "ny": 20
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-36-39",
+   "name": "New York State Thruway",
+   "gates": [
+    {"what": "exit 36 to exit 37", "units": 0.86, "at": [[43.09695, -76.17288, 309], [43.09681, -76.17304, 129]], "m": 150},
+    {"what": "exit 37 to exit 38", "units": 2.16, "at": [[43.10607, -76.19023, 301], [43.10591, -76.19036, 121]]},
+    {"what": "exit 38 to exit 39", "units": 3.58, "at": [[43.11808, -76.23589, 262], [43.11789, -76.23586, 82]]}
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.21,
+     "ny": 4.69
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.61,
+     "ny": 4.92
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-39-44",
+   "name": "New York State Thruway",
+   "gates": [
+    {"what": "exit 39 to exit 40", "units": 14.66, "at": [[43.08909, -76.36014, 275], [43.08878, -76.36018, 95]]},
+    {"what": "exit 40 to exit 41", "units": 16.22, "at": [[43.03465, -76.64238, 239], [43.0344, -76.64216, 57]]},
+    {"what": "exit 41 to exit 42", "units": 6.69, "at": [[42.96267, -76.88914, 254], [42.96241, -76.88905, 75]]},
+    {"what": "exit 42 to exit 43", "units": 13.05, "at": [[42.96673, -77.05264, 295], [42.96652, -77.05279, 116]]},
+    {"what": "exit 43 to exit 44", "units": 6.98, "at": [[42.98017, -77.27034, 281], [42.97987, -77.27042, 101]]}
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.21,
+     "ny": 4.69
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.61,
+     "ny": 4.92
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-44-45",
+   "name": "New York State Thruway",
+   "gates": [{"what": "exit 44 to exit 45", "units": 1, "at": [[42.99709, -77.39271, 274], [42.99691, -77.39273, 94]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 32,
+     "ny": 18
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 33,
+     "ny": 19
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-45-46",
+   "name": "New York State Thruway",
+   "gates": [{"what": "exit 45 to exit 46", "units": 1, "at": [[43.02332, -77.49944, 305], [43.02306, -77.49969, 125]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 94,
+     "ny": 54
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 99,
+     "ny": 56
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-46-47",
+   "name": "New York State Thruway",
+   "gates": [{"what": "exit 46 to exit 47", "units": 1, "at": [[43.04518, -77.73934, 279], [43.04496, -77.73939, 99]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/2024-non-ny-tbm-cpm.pdf",
+     "other": 132,
+     "ny": 76
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/2027-non-ny-tbm-cpm.pdf",
+     "other": 139,
+     "ny": 79
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-47-50",
+   "name": "New York State Thruway",
+   "gates": [
+    {"what": "exit 47 to exit 48", "units": 11.57, "at": [[43.03037, -78.03075, 271], [43.03002, -78.03073, 88]]},
+    {"what": "exit 48 to exit 48A", "units": 11.59, "at": [[43.01706, -78.25059, 268], [43.01664, -78.25058, 88]]},
+    {"what": "exit 48A to exit 49", "units": 15.55, "at": [[42.97985, -78.49901, 255], [42.9795, -78.49889, 76]]},
+    {"what": "exit 49 to exit 50", "units": 3.07, "at": [[42.95084, -78.72245, 270], [42.95066, -78.72245, 90]]}
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.21,
+     "ny": 4.69
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.61,
+     "ny": 4.92
+    }
+   ]
+  },
+  {
+   "id": "ny-thruway-55-61",
+   "name": "New York State Thruway",
+   "gates": [
+    {"what": "exit 55 to exit 56", "units": 2.98, "at": [[42.80584, -78.81068, 229], [42.80566, -78.81046, 49]]},
+    {"what": "exit 56 to exit 57", "units": 3.77, "at": [[42.77842, -78.8163, 183], [42.77839, -78.81565, 3]]},
+    {"what": "exit 57 to exit 57A", "units": 8.65, "at": [[42.72591, -78.88132, 233], [42.72536, -78.88072, 52]]},
+    {"what": "exit 57A to exit 58", "units": 10.67, "at": [[42.62864, -78.99817, 219], [42.6284, -78.99777, 39]]},
+    {"what": "exit 58 to exit 59", "units": 12.2, "at": [[42.51611, -79.15653, 236], [42.51588, -79.15632, 56]]},
+    {"what": "exit 59 to exit 60", "units": 17.26, "at": [[42.43765, -79.3843, 217], [42.43731, -79.38364, 34]]},
+    {"what": "exit 60 to exit 61", "units": 11.0, "at": [[42.31273, -79.62364, 239], [42.31217, -79.62324, 62]]}
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.21,
+     "ny": 4.69
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 8.61,
+     "ny": 4.92
+    }
+   ]
+  },
+  {
+   "id": "ny-grand-island-south",
+   "name": "South Grand Island Bridge",
+   "gates": [{"what": "onto the island only", "units": 1, "at": [[43.00018, -78.93931, 308]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 175,
+     "ny": 100
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gantry-rate-toll-charts.pdf",
+     "other": 184,
+     "ny": 105
+    }
+   ]
+  },
+  {
+   "id": "ny-grand-island-north",
+   "name": "North Grand Island Bridge",
+   "gates": [{"what": "onto the island only", "units": 1, "at": [[43.064, -78.99092, 180]]}],
+   "periods": [
+    {
+     "effective": "2026-01-01",
+     "valid_until": "2026-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2025-07/gantry-rate-toll-charts.pdf",
+     "other": 175,
+     "ny": 100
+    },
+    {
+     "effective": "2027-01-01",
+     "valid_until": "2027-12-31",
+     "source": "https://thruway.ny.gov/sites/default/files/2026-12/gantry-rate-toll-charts.pdf",
+     "other": 184,
+     "ny": 105
+    }
+   ]
+  },
+  {
+   "id": "pa-george-washington",
+   "name": "George Washington Bridge",
+   "gates": [{"what": "into New York only", "units": 1, "at": [[40.85161, -73.95273, 105]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-01-02",
+     "source": "https://www.panynj.gov/bridges-tunnels/en/tolls.html",
+     "other": 2330,
+     "ny": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]},
+     "nj": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]}
+    },
+    {
+     "effective": "2027-01-03",
+     "valid_until": "2027-12-31",
+     "source": "https://www.panynj.gov/content/bridges-tunnels/en/tolls/2027-tolls.html",
+     "other": 2442,
+     "ny": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]},
+     "nj": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]}
+    }
+   ]
+  },
+  {
+   "id": "pa-lincoln",
+   "name": "Lincoln Tunnel",
+   "gates": [{"what": "into New York only", "units": 1, "at": [[40.76292, -74.01106, 119], [40.7631, -74.01148, 119]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-01-02",
+     "source": "https://www.panynj.gov/bridges-tunnels/en/tolls.html",
+     "other": 2330,
+     "ny": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]},
+     "nj": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]}
+    },
+    {
+     "effective": "2027-01-03",
+     "valid_until": "2027-12-31",
+     "source": "https://www.panynj.gov/content/bridges-tunnels/en/tolls/2027-tolls.html",
+     "other": 2442,
+     "ny": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]},
+     "nj": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]}
+    }
+   ]
+  },
+  {
+   "id": "pa-holland",
+   "name": "Holland Tunnel",
+   "gates": [{"what": "into New York only", "units": 1, "at": [[40.7274, -74.021, 102]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-01-02",
+     "source": "https://www.panynj.gov/bridges-tunnels/en/tolls.html",
+     "other": 2330,
+     "ny": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]},
+     "nj": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]}
+    },
+    {
+     "effective": "2027-01-03",
+     "valid_until": "2027-12-31",
+     "source": "https://www.panynj.gov/content/bridges-tunnels/en/tolls/2027-tolls.html",
+     "other": 2442,
+     "ny": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]},
+     "nj": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]}
+    }
+   ]
+  },
+  {
+   "id": "pa-goethals",
+   "name": "Goethals Bridge",
+   "gates": [{"what": "into New York only", "units": 1, "at": [[40.63482, -74.19645, 125]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-01-02",
+     "source": "https://www.panynj.gov/bridges-tunnels/en/tolls.html",
+     "other": 2330,
+     "ny": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]},
+     "nj": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]}
+    },
+    {
+     "effective": "2027-01-03",
+     "valid_until": "2027-12-31",
+     "source": "https://www.panynj.gov/content/bridges-tunnels/en/tolls/2027-tolls.html",
+     "other": 2442,
+     "ny": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]},
+     "nj": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]}
+    }
+   ]
+  },
+  {
+   "id": "pa-bayonne",
+   "name": "Bayonne Bridge",
+   "gates": [{"what": "into New York only", "units": 1, "at": [[40.64187, -74.14228, 197]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-01-02",
+     "source": "https://www.panynj.gov/bridges-tunnels/en/tolls.html",
+     "other": 2330,
+     "ny": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]},
+     "nj": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]}
+    },
+    {
+     "effective": "2027-01-03",
+     "valid_until": "2027-12-31",
+     "source": "https://www.panynj.gov/content/bridges-tunnels/en/tolls/2027-tolls.html",
+     "other": 2442,
+     "ny": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]},
+     "nj": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]}
+    }
+   ]
+  },
+  {
+   "id": "pa-outerbridge",
+   "name": "Outerbridge Crossing",
+   "gates": [{"what": "into New York only", "units": 1, "at": [[40.52475, -74.24701, 86]], "m": 150}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-01-02",
+     "source": "https://www.panynj.gov/bridges-tunnels/en/tolls.html",
+     "other": 2330,
+     "ny": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]},
+     "nj": {"weekday": [[0, 1479], [360, 1679], [600, 1479], [960, 1679], [1200, 1479]], "weekend": [[0, 1479], [660, 1679], [1260, 1479]]}
+    },
+    {
+     "effective": "2027-01-03",
+     "valid_until": "2027-12-31",
+     "source": "https://www.panynj.gov/content/bridges-tunnels/en/tolls/2027-tolls.html",
+     "other": 2442,
+     "ny": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]},
+     "nj": {"weekday": [[0, 1617], [360, 1767], [600, 1617], [960, 1767], [1200, 1617]], "weekend": [[0, 1617], [660, 1767], [1260, 1617]]}
+    }
+   ]
+  },
+  {
+   "id": "mta-verrazzano",
+   "name": "Verrazzano-Narrows Bridge",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.6066, -74.0447, 66], [40.60664, -74.04472, 247]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 1203,
+     "ny": 746
+    }
+   ]
+  },
+  {
+   "id": "mta-rfk",
+   "name": "Robert F. Kennedy Bridge",
+   "gates": [
+    {
+     "what": "onto the bridge from Queens, from Manhattan or from the Bronx: one toll a trip",
+     "units": 1,
+     "at": [[40.78026, -73.92705, 330], [40.7991, -73.9251, 119], [40.80069, -73.91778, 209]],
+     "m": 100
+    }
+   ],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 1203,
+     "ny": 746
+    }
+   ]
+  },
+  {
+   "id": "mta-whitestone",
+   "name": "Bronx-Whitestone Bridge",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.8015, -73.8293, 334], [40.80144, -73.82946, 154]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 1203,
+     "ny": 746
+    }
+   ]
+  },
+  {
+   "id": "mta-throgs-neck",
+   "name": "Throgs Neck Bridge",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.8005, -73.79354, 360], [40.8005, -73.79371, 180]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 1203,
+     "ny": 746
+    }
+   ]
+  },
+  {
+   "id": "mta-queens-midtown",
+   "name": "Queens-Midtown Tunnel",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.74528, -73.96426, 312], [40.74515, -73.96441, 132]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 1203,
+     "ny": 746
+    }
+   ]
+  },
+  {
+   "id": "mta-hugh-carey",
+   "name": "Hugh L. Carey Tunnel",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.69509, -74.01306, 344], [40.69506, -74.01322, 164]]}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 1203,
+     "ny": 746
+    }
+   ]
+  },
+  {
+   "id": "mta-henry-hudson",
+   "name": "Henry Hudson Bridge",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.87774, -73.92225, 49], [40.87773, -73.92223, 229]], "m": 200}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 887,
+     "ny": 342
+    }
+   ]
+  },
+  {
+   "id": "mta-cross-bay",
+   "name": "Cross Bay Bridge",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.59595, -73.82086, 350], [40.59522, -73.8208, 168]], "m": 150}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 602,
+     "ny": 280
+    }
+   ]
+  },
+  {
+   "id": "mta-marine-parkway",
+   "name": "Marine Parkway Bridge",
+   "gates": [{"what": "both ways", "units": 1, "at": [[40.57353, -73.8849, 335], [40.5735, -73.885, 155]], "m": 200}],
+   "periods": [
+    {
+     "effective": "2026-01-04",
+     "valid_until": "2027-02-28",
+     "source": "https://www.mta.info/fares-tolls/tolls/vehicle-types",
+     "other": 602,
+     "ny": 280
+    }
+   ]
+  }
+ ]
+}

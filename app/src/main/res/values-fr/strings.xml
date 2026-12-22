@@ -1929,6 +1929,12 @@
     <string name="nav_limit_drop_card">Limitation à %1$d %2$s plus loin</string>
     <string name="nav_limit_drop_spoken_kmh">Plus loin, la vitesse est limitée à %1$d kilomètres-heure</string>
     <string name="nav_limit_drop_spoken_mph">Plus loin, la vitesse est limitée à %1$d miles par heure</string>
+    <string name="route_toll_at_least">Péage d\'au moins %1$s</string>
+    <string name="settings_toll_pass">Mon E-ZPass</string>
+    <string name="settings_toll_pass_none">Aucun ou d\'un autre État</string>
+    <string name="settings_toll_pass_new_york">New York</string>
+    <string name="settings_toll_pass_new_jersey">New Jersey</string>
+    <string name="settings_toll_pass_hint">Fixe le prix des péages à New York. Un E-ZPass d\'un autre État y paie le même prix que sans E-ZPass.</string>
     <string name="settings_toll_warning">Prévenir avant un itinéraire à péage</string>
     <string name="settings_toll_warning_hint">Sur un trajet avec péages, Démarrer demande d\'abord : les éviter pour ce trajet, ou continuer. Votre choix enregistré Éviter les péages ne change pas, et Android Auto démarre sans demander.</string>
     <string name="toll_warn_title">Cet itinéraire comporte des péages</string>

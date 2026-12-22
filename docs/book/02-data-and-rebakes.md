@@ -261,6 +261,12 @@ a road whose page stops answering has no price 60 days later, never an old one. 
 priced from the file is in [chapter 5](05-routing.md) and
 [SPEC 4.3](../../SPEC.md#43-avoids-walking-and-cycling).
 
+The toll roads around New York are a second file, `assets/tolls_us.json`, that ships in the app and
+has no release or job. `scripts/build-us-tolls.py` writes it from `tools/tolls/us-roads.json`, which
+holds each gantry's place on the map, what a car pays there and each rate period's source and last
+day. When an operator changes its rates, add a period there, raise `version` and run the script. It
+stops when a gantry is no longer on a toll road in OpenStreetMap.
+
 ### UK fuel prices
 
 Google's keyless search gives US gas stations a price and UK ones none. The UK government's
