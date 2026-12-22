@@ -190,7 +190,7 @@ class RoadEventFeedsTest {
     private fun ontario(vararg change: Pair<String, String>): List<RoadEvent> {
         var r = """{"ID":1968,"Organization":"MTO","RoadwayName":"HWY 400","DirectionOfTravel":"Southbound","Description":"Nightly Closure-Construction on HWY 400 Southbound between BASS PRO MILLS DRIVE and HIGHWAY 7.","StartDate":1745802000,"PlannedEndDate":1746262800,"LanesAffected":"4 Alternating Lane(s)","Latitude":43.82064,"Longitude":-79.5456,"LatitudeSecondary":null,"LongitudeSecondary":null,"EventType":"roadwork","IsFullClosure":false,"Comment":"Detailed closure information is as follows: Sun-Thurs: 21:00-06:00, Some lanes may be open during this period. Fri: 21:00-08:00, Some lanes may be open during this period. Nearby ramps may be affected.","EncodedPolyline":null}"""
         for ((a, b) in change) { assertTrue(a, a in r); r = r.replace(a, b) }
-        return RoadEventFeeds.parseOntario("[$r]")
+        return RoadEventFeeds.parseOntario("""{"source":"Ontario 511","fetched":1745900000,"events":[$r]}""")
     }
 
     @Test fun `an Ontario work zone reads with its highway, direction, dates and night hours`() {
@@ -291,5 +291,12 @@ class RoadEventFeedsTest {
         val ends = ontario("\"LatitudeSecondary\":null,\"LongitudeSecondary\":null" to "\"LatitudeSecondary\":43.80,\"LongitudeSecondary\":-79.54").single()
         assertTrue(ends.endsOnly && ends.line.size == 2)
         assertTrue(RoadEventFeeds.parseOntario("""{"Message":"Invalid Key"}""").isEmpty())
+    }
+
+    @Test fun `an Ontario incident ends an hour after the copy was read, and works keep their own dates`() {
+        val open = "\"PlannedEndDate\":1746262800" to "\"PlannedEndDate\":null"
+        val incident = ontario("roadwork" to "accidentsAndIncidents", "Nightly Closure-Construction" to "Disabled Vehicle", open).single()
+        assertEquals(1_745_903_600_000L, incident.untilMs)
+        assertEquals(null, ontario(open).single().untilMs)
     }
 }

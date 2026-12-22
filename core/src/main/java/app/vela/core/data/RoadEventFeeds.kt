@@ -255,11 +255,13 @@ object RoadEventFeeds {
      * 511 Ontario's events: the province's highways, with their works, closures and incidents. A
      * place is a line, two ends or one point. What is on a ramp, a shoulder or the transfer between
      * the express and the collector lanes is left out, and a closure of only one of those two is
-     * told as road work: the other is open.
+     * told as road work: the other is open. The body is the shared copy, which says when it was read:
+     * an incident with no end counts for an hour after that, so an old copy tells of none.
      */
     fun parseOntario(body: String): List<RoadEvent> {
-        val all = runCatching { json.parseToJsonElement(body.removePrefix("\uFEFF")) as? JsonArray }.getOrNull().orEmpty()
-        return all.mapNotNull { el ->
+        val copy = root(body) ?: return emptyList()
+        val readMs = (copy["fetched"] as? JsonPrimitive)?.doubleOrNull?.let { (it * 1000).toLong() }
+        return copy.list("events").mapNotNull { el ->
             val e = el as? JsonObject ?: return@mapNotNull null
             fun num(k: String) = (e[k] as? JsonPrimitive)?.doubleOrNull
             val lanes = e.str("LanesAffected").lowercase()
@@ -279,6 +281,7 @@ object RoadEventFeeds {
             if (line.isEmpty()) return@mapNotNull null
             val from = num("StartDate")?.let { (it * 1000).toLong() }
             val until = num("PlannedEndDate")?.let { (it * 1000).toLong() }
+                ?: readMs?.plus(60 * 60_000L)?.takeIf { e.str("EventType") == "accidentsAndIncidents" }
             // "HWY 403 HAMILTON" is the 403: the city tells it from another stretch of it.
             val road = e.str("RoadwayName").let { HIGHWAY.find(it)?.value ?: it }
             RoadEvent(

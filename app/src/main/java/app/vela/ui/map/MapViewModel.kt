@@ -9038,15 +9038,16 @@ class MapViewModel @Inject constructor(
         }
     }
 
-    /** Try [key] with its agency, and keep it unless it is refused. [done] gets the words to show. */
-    fun setRoadFeedKey(key: app.vela.ui.RoadFeedKeys.Key, done: (Int) -> Unit) {
+    /** Try the driver's login with New York State, and keep it unless it is refused. [done] gets
+     *  the words to show. */
+    fun setNewYorkRoads(name: String, password: String, done: (Int) -> Unit) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                val source = key.source() ?: return@withContext R.string.settings_road_key_bad
+                val source = app.vela.ui.RoadFeedKeys.source(name, password) ?: return@withContext R.string.settings_road_key_bad
                 when (app.vela.core.data.RoadEventSources.check(http, source)) {
                     app.vela.core.data.RoadEventSources.KeyCheck.REFUSED -> R.string.settings_road_key_refused
-                    app.vela.core.data.RoadEventSources.KeyCheck.ACCEPTED -> { app.vela.ui.RoadFeedKeys.save(appContext, key); R.string.settings_road_key_accepted }
-                    app.vela.core.data.RoadEventSources.KeyCheck.NO_ANSWER -> { app.vela.ui.RoadFeedKeys.save(appContext, key); R.string.settings_road_key_silent }
+                    app.vela.core.data.RoadEventSources.KeyCheck.ACCEPTED -> { app.vela.ui.RoadFeedKeys.save(appContext, name, password); R.string.settings_road_key_accepted }
+                    app.vela.core.data.RoadEventSources.KeyCheck.NO_ANSWER -> { app.vela.ui.RoadFeedKeys.save(appContext, name, password); R.string.settings_road_key_silent }
                 }
             }
             done(res)

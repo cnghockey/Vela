@@ -26,7 +26,7 @@ class RoadEventSourcesTest {
     @Test fun `a drive asks for every area on the way, from its start to its end`() {
         // Ottawa to New York: Vermont's box is not entered.
         val out = ids(LatLng(45.42, -75.69), LatLng(44.7, -75.5), LatLng(43.05, -76.15), LatLng(42.65, -73.75), LatLng(40.85, -73.9))
-        assertEquals(setOf("ottawa", "ny-thruway"), out)
+        assertEquals(setOf("ontario", "ottawa", "ny-thruway"), out)
     }
 
     @Test fun `a place no source covers asks nobody`() {
@@ -104,25 +104,22 @@ class RoadEventSourcesTest {
         assertFalse(RoadEventSources.ALL.groupBy { it.id }.any { it.value.size > 1 })
     }
 
-    @Test fun `Ontario and New York State are asked only with the driver's key`() {
+    @Test fun `Ontario is asked for everyone, New York State only with the driver's login`() {
         val kingston = listOf(LatLng(44.26, -76.55), LatLng(44.28, -76.45))
         val plattsburgh = listOf(LatLng(44.70, -73.52), LatLng(44.60, -73.50))
-        fun ids(r: List<LatLng>, k: RoadEventSources.Keys) = RoadEventSources.forRoute(r, { null to null }, k).map { it.id }
-        assertTrue(ids(kingston, RoadEventSources.Keys()).isEmpty())
-        assertTrue(ids(plattsburgh, RoadEventSources.Keys()).isEmpty())
-        val both = RoadEventSources.Keys("0123456789abcdef", "driver", "pass")
-        assertTrue("ontario" in ids(kingston, both))
-        assertEquals(listOf("new-york"), ids(plattsburgh, both))
-        assertTrue(ids(listOf(LatLng(45.51, -73.55), LatLng(46.81, -71.21)), both).none { it == "ontario" || it == "new-york" })
+        val own = listOf(RoadEventSources.newYork("driver", "pass"))
+        fun ids(r: List<LatLng>, k: List<RoadEventSources.Source> = emptyList()) = RoadEventSources.forRoute(r, { null to null }, k).map { it.id }
+        assertEquals(listOf("ontario"), ids(kingston))
+        assertTrue(ids(plattsburgh).isEmpty())
+        assertEquals(listOf("new-york"), ids(plattsburgh, own))
+        assertTrue(ids(listOf(LatLng(45.51, -73.55), LatLng(46.81, -71.21)), own).none { it == "ontario" || it == "new-york" })
     }
 
-    @Test fun `each key goes to its own agency, in the form it asks for`() {
-        val on = RoadEventSources.ontario("ab cd&x")
-        assertEquals("https://511on.ca/api/v2/get/event?format=json&key=ab%20cd%26x", on.urls.single())
-        assertNull(on.login)
+    @Test fun `only New York State gets a login, and it is not in the address`() {
         val ny = RoadEventSources.newYork("driver", "pass")
         assertEquals("Basic ZHJpdmVyOnBhc3M=", ny.login)
         assertFalse("pass" in ny.urls.single())
         assertTrue("no other agency gets a login", RoadEventSources.ALL.all { it.login == null })
+        assertTrue("no key in an address", RoadEventSources.ALL.none { s -> s.urls.any { "key=" in it } })
     }
 }

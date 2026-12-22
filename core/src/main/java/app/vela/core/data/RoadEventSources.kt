@@ -7,7 +7,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import okhttp3.Credentials
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
@@ -15,11 +14,11 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Where the road works and closures outside the Quebec ministry's network come from: agencies and
- * cities that publish them with no key, and two more for a driver who has their key ([Keys]). A
- * route picks the sources whose area it enters, from its start to its end, so a drive to another
- * country has that country's file before the border. The files are whole, so the agency sees an
- * address on the internet and no position; Germany's come one motorway at a time, so its server
- * also sees which motorways were asked for.
+ * cities that publish them with no key, a copy of Ontario's, whose agency asks for one, and New York
+ * State's for a driver who has a login ([newYork]). A route picks the sources whose area it enters,
+ * from its start to its end, so a drive to another country has that country's file before the
+ * border. The files are whole, so the agency sees an address on the internet and no position;
+ * Germany's come one motorway at a time, so its server also sees which motorways were asked for.
  */
 object RoadEventSources {
     /** A box in degrees. Coarser than the border: a file too many costs a download, and an event
@@ -35,24 +34,11 @@ object RoadEventSources {
         val parse: (List<String>) -> List<RoadEvent>,
     )
 
-    /** What the driver got from an agency that gives its files only to people who signed up:
-     *  511 Ontario's developer key, and the name and password for New York State's file. */
-    class Keys(val ontario: String? = null, val newYorkName: String? = null, val newYorkPassword: String? = null)
-
-    fun ontario(key: String): Source = Source(
-        "ontario", listOf(Area(41.6, -95.2, 56.9, -74.3)), 10 * MIN,
-        listOf("https://511on.ca/api/v2/get/event".toHttpUrl().newBuilder().addQueryParameter("format", "json").addQueryParameter("key", key).build().toString()),
-    ) { RoadEventFeeds.parseOntario(it[0]) }
-
+    /** New York State's file, with the name and the password its DOT gave the driver. */
     fun newYork(name: String, password: String): Source = Source(
         "new-york", listOf(Area(40.49, -79.77, 45.02, -71.85)), 10 * MIN, listOf("https://nysdot.carsprogram.org/carsapi_v1/api/wzdx"),
         login = Credentials.basic(name, password, Charsets.UTF_8),
     ) { RoadEventFeeds.parseWzdx(it[0]) }
-
-    private fun keyed(k: Keys): List<Source> = listOfNotNull(
-        k.ontario?.let(::ontario),
-        if (k.newYorkName != null && k.newYorkPassword != null) newYork(k.newYorkName, k.newYorkPassword) else null,
-    )
 
     private const val MIN = 60_000L
 
@@ -71,6 +57,12 @@ object RoadEventSources {
             ),
         ) { RoadEventFeeds.parseMontreal(it[0], it[1]) },
         wzdx("quebec-city", "https://quebec.gewi.com/wzdx/pull", Area(46.73, -71.55, 46.98, -71.13)),
+        // Ontario gives its file only with a developer key, and ten requests a minute for all who use
+        // that key. So a job reads it with ours every 10 minutes and publishes this copy.
+        Source(
+            "ontario", listOf(Area(41.6, -95.2, 56.9, -74.3)), 10 * MIN,
+            listOf("https://cnghockey.github.io/road-data/ontario.json"),
+        ) { RoadEventFeeds.parseOntario(it[0]) },
         Source(
             "ottawa", listOf(Area(44.96, -76.36, 45.54, -75.24)), 10 * MIN,
             listOf("https://traffic.ottawa.ca/map/service/events?accept-language=en"),
@@ -128,9 +120,9 @@ object RoadEventSources {
         }
 
     /** The sources a drive along [route] needs. [roadAt] tells the road's name and number at a
-     *  distance along it, for the motorways to ask Germany about. */
-    fun forRoute(route: List<LatLng>, roadAt: (Double) -> Pair<String?, String?>, keys: Keys = Keys()): List<Source> {
-        val out = (ALL + keyed(keys)).filter { s -> route.any { p -> s.areas.any { p in it } } }.toMutableList()
+     *  distance along it, for the motorways to ask Germany about. [own] are the driver's own, by login. */
+    fun forRoute(route: List<LatLng>, roadAt: (Double) -> Pair<String?, String?>, own: List<Source> = emptyList()): List<Source> {
+        val out = (ALL + own).filter { s -> route.any { p -> s.areas.any { p in it } } }.toMutableList()
         if (route.size < 2 || route.none { it in GERMANY }) return out
         val cum = RouteProjection.cumulative(route)
         val refs = LinkedHashSet<String>()
