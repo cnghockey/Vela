@@ -23,7 +23,7 @@ class TollGatesTest {
 
     /** Each road's gates, each with a line for each side that pays. */
     private val lines: Map<String, List<List<List<LatLng>>>> =
-        Json.parseToJsonElement(fixture).jsonObject.getValue("roads").jsonArray.map { it.jsonObject }.associate { r ->
+        Json.parseToJsonElement(fixture).jsonObject.getValue("roads").jsonArray.map { it.jsonObject }.filter { "gates" in it }.associate { r ->
             r.getValue("id").jsonPrimitive.content to r.getValue("gates").jsonArray.map { g ->
                 g.jsonObject.getValue("lines").jsonArray.map { l ->
                     l.jsonPrimitive.content.split(' ').map { p -> p.split(',').let { LatLng(it[0].toDouble(), it[1].toDouble()) } }
@@ -185,6 +185,43 @@ class TollGatesTest {
         assertFalse(other.complete)
     }
 
+    /** The MTA charges for the streets of Manhattan south of 60th Street, and not for the FDR Drive,
+     *  the West Side Highway or the way from the FDR to the Brooklyn Bridge. */
+    @Test
+    fun theRoadsRoundManhattanHaveNoCharge() {
+        val fdr = listOf(LatLng(40.75934, -73.95820), LatLng(40.75881, -73.95860))
+        val fdrDowntown = listOf(LatLng(40.73741, -73.97451), LatLng(40.73695, -73.97480))
+        val westSide = listOf(LatLng(40.77200, -73.99418), LatLng(40.77161, -73.99443))
+        val toTheBridge = listOf(LatLng(40.71192, -74.00605), LatLng(40.71205, -74.00563), LatLng(40.71208, -74.00539))
+        for (way in listOf(fdr, fdrDowntown, westSide, toTheBridge)) {
+            val p = Tolls.price(way, in2026, 60.0)
+            assertTrue(p.charges.isEmpty())
+            assertTrue(p.complete)
+        }
+        // By the Triborough Bridge and the FDR, the price is the bridge's, and all of it.
+        assertEquals(total(listOf(gate("mta-rfk")), in2026), total(listOf(gate("mta-rfk"), fdr), in2026))
+    }
+
+    /** That charge is not priced here, so a drive that enters its streets shows a least price. */
+    @Test
+    fun aDriveIntoTheStreetsOfManhattanMakesTheTotalALeastOne() {
+        val westSide = LatLng(40.77200, -73.99418)
+        val timesSquare = LatLng(40.7580, -73.9855)
+        val offTheHighway = listOf(westSide, LatLng(40.7645, -73.9965), LatLng(40.7605, -73.9870), timesSquare)
+        val fromBrooklyn = listOf(LatLng(40.7010, -73.9890), LatLng(40.7160, -73.9970), LatLng(40.7233, -74.0030))
+        for (way in listOf(offTheHighway, fromBrooklyn)) {
+            val p = Tolls.price(way, in2026, 60.0)
+            assertTrue(p.charges.isEmpty())
+            assertFalse(p.complete)
+        }
+        val withBridge = Tolls.price(gate("mta-rfk") + offTheHighway, in2026, 60.0)
+        assertEquals(listOf(1203), withBridge.charges.map { it.cents })
+        assertFalse(withBridge.complete)
+        // A drive that starts there pays nothing to leave, and a short cut over the edge is not a drive in.
+        assertTrue(Tolls.price(offTheHighway.reversed(), in2026, 60.0).complete)
+        assertTrue(Tolls.price(listOf(LatLng(40.7680, -73.9950), LatLng(40.7680, -73.9930)), in2026, 60.0).complete)
+    }
+
     @Test
     fun theTwoFilesAreLoadedAndReplacedApart() {
         val quebec = javaClass.getResource("/tolls-quebec-2026.json")!!.readText()
@@ -210,6 +247,6 @@ class TollGatesTest {
         val ids = file.getValue("roads").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
         assertEquals(ids.size, Tolls.roadCount)
         val made = file.getValue("version").jsonPrimitive.content.let { LocalDate.of(it.take(4).toInt(), it.substring(4, 6).toInt(), it.drop(6).toInt()) }
-        for (id in ids - "unpriced") assertTrue(id, Tolls.road(id)!!.period(made) != null)
+        for (id in ids - setOf("unpriced", "manhattan-congestion-zone")) assertTrue(id, Tolls.road(id)!!.period(made) != null)
     }
 }

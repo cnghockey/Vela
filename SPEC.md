@@ -1231,6 +1231,21 @@ with backoff on a planning request (the open router's capped by `osrmTries`, 11)
 and traffic. The steps come from open data. A turn whose street cannot be confirmed goes out
 without a name.
 
+First look. A drive being planned to one destination does not wait for its turns to be named: when
+Google answers, `directions` hands its routes to `onFirst`, provisional, with their times, and
+`MapViewModel.route` shows them (`showFirst`). Montreal to Brooklyn had them after 2 s and the full
+answer after 4 to 5 s. The full answer then takes their place (`FirstLook.settle`): its first
+route leads, unless the driver picked one meanwhile (`pickedByHand`), which stays picked and keeps
+the turns it was given. An empty full answer leaves the first look up. A one-tap Start, a trip with
+stops and a link plan wait for the full answer. While new routes replace the ones on screen (an
+avoid chip, another time) `MapUiState.routesUpdating` is true: the chooser dims the old figures,
+says "Updating the routes…" or "Finding routes without tolls…", and holds Start. A request that ends
+with no route sets `noRouteFound`, and the chooser says "No route found".
+
+The open router moves each end of a trip to the nearest road it can link, however far that is, and
+gave Montreal to Paris as a drive from the west of Ireland. An answer that moved an end more than
+`MOVED_MAX_M` (50 km) is no route (`RouteGeometry.routeOsrm`).
+
 Google's tries are dials (`DirectionsDials`, SPEC 11): `directionsTries` (3, planning) and
 `directionsRerouteTries` (1, a reroute), each 1 to 3, and `directionsRetryMs` (300, 200 to 5000):
 the wait before retry n is that times n, jittered by half. An empty or failed reply is retried.
@@ -2302,17 +2317,25 @@ through what the plan avoided. They apply to DRIVE.
   note only when every route carries it.
 - No-toll option (`TollOption`, on by default). For a drive with the Avoid tolls chip off and no
   link plan, the chooser asks once more for the same trip with tolls avoided
-  (`MapViewModel.offerNoTollRoute`), after the first routes are on screen. Google's reply marks a
+  (`MapViewModel.offerNoTollRoute`), after the first routes are on screen. Without stops it asks for
+  Google's routes alone (`firstRoutes`), whose turns are named when one is picked, so the row comes
+  a second or two after the others. Google's reply marks a
   tolled route itself (`advisories`, 3.4) but names no way round, and its avoid flag changes the
   route only when the fastest one uses a toll road, so `TollCompare.plan` reads the answer. An
   avoiding route Google still marks as tolled could not avoid them and says nothing. The avoiding route running the same way as the fastest
   (`SavedRoutes.sameWay`, both ways) says nothing. Otherwise the fastest row says "May have tolls"
   (`Route.tolls`) and the avoiding row says "No tolls": an existing row when one runs the same way,
   else the avoiding route added at the END of the list, since other lists index into it, and the
-  flock counts run again. A route set that changed while the request ran is left alone. An
+  flock counts run again. A route set that changed while the request ran is compared again, and the
+  full answer takes in an avoiding route that came before it (4.1, First look). An
   avoiding route tagged `avoidNotHonored` says nothing. A drive started on the "No tolls" row
   avoids tolls in its own reroutes and rechecks (`RoutingPrefs.tripAvoidsTolls`), as "Avoid tolls
-  this trip" does, so a recheck never offers the tolled route back as faster. The open route's
+  this trip" does, so a recheck never offers the tolled route back as faster. With Avoid tolls on, a
+  route that kept to it says "No tolls" too (`tollNote`).
+- The toll choice stands under the open route's time in the Google-style chooser (`TollSwitchLine`,
+  `TollCompare.other`): "No tolls: 6 h 48 min (16 min longer)" on the route that may have tolls,
+  "With tolls: 6 h 32 min · Toll about US$32.94" on the other. A tap opens that one. An avoiding
+  route that a toll file still counts a charge on is "Fewer tolls". The open route's
   summary in the chooser carries its toll note too ("Fastest · via I-80 · May have tolls"), as
   Google's card does. The
   switch is in Settings > Navigation and in the list of Google uses under Settings > Privacy
@@ -2393,9 +2416,15 @@ through what the plan avoided. They apply to DRIVE.
   2027-12-31. The MTA's end 2027-02-28: its plan has an increase soon after.
   The road `unpriced` has gates and no period: the turnpikes of New Jersey, Pennsylvania and
   Massachusetts, the Garden State Parkway, the Hudson Valley's and the border's bridges, and the
-  ways into Manhattan's congestion zone. A route through one, or through a road whose rates have
-  ended, makes `TollPrice.complete` false, and the row says "Toll at least $B" when it has another
-  price to show. With no other price it stays "May have tolls".
+  tunnels that end in Manhattan's congestion zone. The zone itself is a road of the kind `area`
+  (`Tolls.Area`): its `area` is the edge of the charged streets south of 60th Street, drawn inside
+  the FDR Drive, the West Side Highway and the way from the FDR to the Brooklyn Bridge, which are
+  free. A route that comes in and drives `MIN_AREA_M` (150 m) of it meets the charge; one that
+  starts inside pays nothing to leave. It has no price here. A route through one of these, or
+  through a road whose rates have ended, makes `TollPrice.complete` false, and the row says "Toll at
+  least $B" when it has another price to show. With no other price it says "May have tolls", also on
+  a route Google counts as free of tolls, since Google does not count the congestion charge.
+  Only a drive shows a toll: a walk over a toll bridge pays nothing.
   A toll stays in the currency its road bills (`formatToll`): "US$7.25" beside "$4.40", or "$7.25"
   beside "CA$4.40" on a phone set to the United States. US dollars stand after the Canadian ones,
   never added to them.

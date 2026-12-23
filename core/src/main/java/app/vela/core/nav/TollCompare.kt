@@ -50,4 +50,17 @@ object TollCompare {
         }
         return if (plan.avoidingIdx == null) tagged + avoiding.copy(tolls = TollNote.NO_TOLLS) else tagged
     }
+
+    /** The other side of the choice, for a line beside [active]'s time: the route without tolls
+     *  while [active] has them, the fastest one with them while [active] has none. Null when
+     *  [active] is neither, or the other side is not in [routes]. */
+    fun other(routes: List<Route>, active: Route): Int? {
+        val want = when (active.tolls) {
+            TollNote.MAY_HAVE_TOLLS -> TollNote.NO_TOLLS
+            TollNote.NO_TOLLS -> TollNote.MAY_HAVE_TOLLS
+            null -> return null
+        }
+        return routes.indices.filter { routes[it].tolls == want }
+            .minByOrNull { routes[it].let { r -> r.durationInTrafficSeconds ?: r.durationSeconds } }
+    }
 }

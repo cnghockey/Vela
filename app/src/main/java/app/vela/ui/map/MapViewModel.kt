@@ -275,6 +275,10 @@ data class MapUiState(
     // Docked bike-share stations around the view (Transitous rentals), while "Bike share" is on.
     val bikeStations: List<app.vela.core.data.transit.Transitous.BikeStation> = emptyList(),
     val directionsOpen: Boolean = false,
+    // The routes on screen are being replaced (an avoid chip, another time): their figures are old.
+    val routesUpdating: Boolean = false,
+    // The last request ended with no route at all, so the chooser says so instead of searching on.
+    val noRouteFound: Boolean = false,
     val directionsReversed: Boolean = false, // route from the place back to you
     val directionsOrigin: Place? = null,     // custom "From" (null = your live location)
     val pickingOrigin: Boolean = false,      // the next search pick sets the origin, not a destination
@@ -623,6 +627,8 @@ class MapViewModel @Inject constructor(
         override fun cancelViewportControls() { this@MapViewModel.controlsJob?.cancel() }
         override fun cancelChooserPrefetch() {
             this@MapViewModel.modeEtaJob?.cancel()
+            // A drive started on the first look names its own route; the full answer is not for it.
+            this@MapViewModel.routeJob?.cancel()
             this@MapViewModel.cancelRouteAlternatives()
         }
         override var autoStartOnRoute: Boolean
@@ -695,7 +701,7 @@ class MapViewModel @Inject constructor(
         // on the 4a's fast cores held the map to 5-7 fps in seconds 3-4 of every drive start.
         // A finished drive's route behind the arrival card is no preview: nothing will start it.
         viewModelScope.launch {
-            _state.map { s -> if (!s.navigating && !s.arrived && s.directionsOpen && s.travelMode != TravelMode.TRANSIT) s.activeRoute else null }
+            _state.map { s -> if (!s.navigating && !s.arrived && s.directionsOpen && s.travelMode != TravelMode.TRANSIT) s.activeRoute?.takeIf { !it.provisional } else null }
                 .distinctUntilChanged { a, b -> a === b }
                 .collectLatest { r ->
                     if (r != null) { kotlinx.coroutines.delay(1500); runCatching { navSession.prepareStart(r, app.vela.ui.Units.imperial.value) } }
@@ -5893,6 +5899,7 @@ class MapViewModel @Inject constructor(
         _state.update {
             it.copy(
                 routes = emptyList(), activeRoute = null, directionsOpen = false, flockOnRoute = emptyList(),
+                routesUpdating = false, noRouteFound = false,
                 transit = emptyList(), transitLoading = false, modeEtas = emptyMap(),
                 showSteps = false, previewStepIndex = null,
                 directionsOrigin = null, pickingOrigin = false, pickingDest = false, directionsReversed = false,
@@ -7779,10 +7786,18 @@ class MapViewModel @Inject constructor(
      *  directions panel) as the active one. A provisional Google alternate (polyline + ETA only) is
      *  NAMED here — the moment you pick it — so its turn-by-turn is ready by the time you hit Start. */
     fun selectRoute(index: Int) {
+        pickedByHand = true
+        openRoute(index)
+    }
+
+    /** [selectRoute] for the app's own choices, which a full answer may still replace. */
+    private fun openRoute(index: Int) {
         val picked = _state.value.routes.getOrNull(index) ?: return
         _state.update { it.copy(activeRoute = picked) }
         if (!picked.provisional) return
+        if (namingJob?.isActive == true && namingLine === picked.polyline) return
         namingJob?.cancel()
+        namingLine = picked.polyline
         namingJob = viewModelScope.launch {
             val result = nameIfNeeded(picked)
             ensureActive()
@@ -7805,6 +7820,16 @@ class MapViewModel @Inject constructor(
     }
 
     private var namingJob: kotlinx.coroutines.Job? = null
+    private var namingLine: List<LatLng>? = null // the line [namingJob] works on
+
+    /** The route on screen was chosen by the driver since the routes last arrived. */
+    private var pickedByHand = false
+
+    /** Google's own routes are on screen and the full answer is still to come ([FirstLook]). */
+    private var firstLookUp = false
+
+    /** The route with tolls avoided for the trip on screen, once it is known. */
+    private var noTollAnswer: Route? = null
 
     /** Turn a provisional route's placeholder steps into real named turn-by-turn (map-matched / snapped
      *  on-device). Its own polyline endpoints are the origin + destination. Best-effort. */
@@ -7979,6 +8004,7 @@ class MapViewModel @Inject constructor(
     }
 
     private fun route(mode: TravelMode) {
+        _state.update { it.copy(noRouteFound = false) }
         val s = _state.value
         val place = s.selected?.location ?: return
         // The "from" endpoint: a custom origin if set, else your live location.
@@ -8026,16 +8052,56 @@ class MapViewModel @Inject constructor(
         // Guard: this reply is only applied if directions is still open for the SAME mode (the user hasn't
         // backed out or switched away while it was fetching). Mirrors routeTransit's stale-load guard.
         fun stillWanted() = _state.value.directionsOpen && _state.value.travelMode == mode
+        val wantsNoToll = plan == null && mode == TravelMode.DRIVE && !s.avoidTolls && app.vela.ui.TollOption.on.value
+        // Google's routes with their times go on screen the moment Google answers; naming their
+        // turns takes seconds more on a long trip. A one-tap Start waits for the full answer.
+        val firstLook = mode == TravelMode.DRIVE && plan == null && stops.isEmpty() && !autoStartPending()
         routeJob = viewModelScope.launch {
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            var answered = false
+            _state.update { it.copy(routesUpdating = true) }
+            fun showFirst(first: List<Route>) {
+                if (answered || firstLookUp || first.isEmpty() || !stillWanted()) return
+                firstLookUp = true
+                pickedByHand = false
+                _state.update {
+                    it.copy(
+                        routes = first, activeRoute = first.first(), flockOnRoute = emptyList(),
+                        transit = emptyList(), transitLoading = false, routesUpdating = false, status = null,
+                    )
+                }
+                shownDuration(first)?.let { publishModeEta(etaKey, mode, formatDuration(it)) }
+                if (wantsNoToll) offerNoTollRoute(origin, dest, mode, stops, s.avoidHighways, s.avoidFerries, ::stillWanted)
+            }
             try {
-                val routes = if (plan == null) dataSource.directions(origin, dest, mode, stops, s.avoidTolls, s.avoidHighways, s.avoidFerries)
-                    else dataSource.directions(origin, dest, mode, plan, s.avoidTolls, s.avoidHighways, s.avoidFerries).map { it.copy(detourPlan = plan) }
+                val answer = if (plan == null) dataSource.directions(
+                    origin, dest, mode, stops, s.avoidTolls, s.avoidHighways, s.avoidFerries,
+                    onFirst = if (firstLook) { first -> launch { showFirst(first) } } else null,
+                ) else dataSource.directions(origin, dest, mode, plan, s.avoidTolls, s.avoidHighways, s.avoidFerries).map { it.copy(detourPlan = plan) }
                 ensureActive()
                 if (!stillWanted()) return@launch // backed out / switched mode mid-fetch — don't resurrect it
+                // No route is kept back: an empty answer after a first look leaves that look up.
+                val full = if (answer.isEmpty() && firstLookUp) _state.value.routes else answer
+                val hadFirst = firstLookUp
+                var settled: app.vela.core.nav.FirstLook.Settled
+                while (true) {
+                    val picked = _state.value.activeRoute.takeIf { firstLookUp && pickedByHand }
+                    val avoiding = noTollAnswer
+                    settled = if (!firstLookUp) app.vela.core.nav.FirstLook.Settled(full, 0)
+                        else withContext(Dispatchers.Default) { app.vela.core.nav.FirstLook.settle(full, avoiding, picked, app.vela.core.nav.SavedRoutes::sameWay) }
+                    ensureActive()
+                    if (!stillWanted()) return@launch
+                    // A pick, its turns or the no-toll route that came meanwhile: settle again.
+                    if (firstLookUp == hadFirst && avoiding === noTollAnswer && picked === _state.value.activeRoute.takeIf { firstLookUp && pickedByHand }) break
+                }
+                answered = true
+                firstLookUp = false
+                val routes = settled.routes
                 _state.update {
                     it.copy(
                         routes = routes,
-                        activeRoute = routes.firstOrNull(),
+                        activeRoute = routes.getOrNull(settled.selected),
+                        routesUpdating = false, noRouteFound = routes.isEmpty(),
                         flockOnRoute = emptyList(), // recomputed below when the alert's on
                         transit = emptyList(), transitLoading = false,
                         status = if (routes.isEmpty()) appContext.getString(R.string.mapvm_no_mode_route_found, mode.name.lowercase()) else null,
@@ -8057,17 +8123,19 @@ class MapViewModel @Inject constructor(
                 // ABBREVIATED steps + an ETA over un-snapped geometry — so the pre-nav preview showed
                 // wrong turns/ETA that only "corrected" when Start named it. Name it NOW (OSRM snap +
                 // re-applied traffic), exactly as picking an alternate does, so preview == nav.
-                if (routes.firstOrNull()?.provisional == true) selectRoute(0)
+                if (routes.getOrNull(settled.selected)?.provisional == true) openRoute(settled.selected)
                 if (routes.isNotEmpty() && stops.isEmpty() && plan == null) offerSavedRoutes(origin, dest, mode, s.avoidTolls, s.avoidHighways, s.avoidFerries, ::stillWanted)
-                if (routes.isNotEmpty() && plan == null && mode == TravelMode.DRIVE && !s.avoidTolls && app.vela.ui.TollOption.on.value) {
+                if (routes.isNotEmpty() && wantsNoToll && !hadFirst) {
                     offerNoTollRoute(origin, dest, mode, stops, s.avoidHighways, s.avoidFerries, ::stillWanted)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // superseded by a newer route()/cleared — don't touch state on a dead job
             } catch (e: CalibrationNeededException) {
-                if (stillWanted()) _state.update { it.copy(status = appContext.getString(R.string.mapvm_directions_need_recalibration, e.message), statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null) }
+                if (stillWanted()) _state.update { it.copy(status = appContext.getString(R.string.mapvm_directions_need_recalibration, e.message), routesUpdating = false, noRouteFound = it.routes.isEmpty(), statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null) }
             } catch (e: Exception) {
-                if (stillWanted()) _state.update { it.copy(status = appContext.getString(R.string.mapvm_routing_failed_reason, e.message), statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null) }
+                if (stillWanted()) _state.update { it.copy(status = appContext.getString(R.string.mapvm_routing_failed_reason, e.message), routesUpdating = false, noRouteFound = it.routes.isEmpty(), statusVoiceAction = false, statusOpensTtsSettings = false, statusVoiceDownloadId = null) }
+            } finally {
+                if (routeJob === job) _state.update { it.copy(routesUpdating = false) }
             }
         }
     }
@@ -8157,7 +8225,10 @@ class MapViewModel @Inject constructor(
                     if (index < 0) continue
                     val named = latest[index].copy(savedName = saved.name)
                     invalidateCameraPlan()
-                    _state.update { it.copy(routes = listOf(named) + latest.filterIndexed { i, _ -> i != index }, activeRoute = named, flockOnRoute = emptyList()) }
+                    _state.update {
+                        val kept = it.activeRoute.takeIf { a -> pickedByHand && a !== latest[index] }
+                        it.copy(routes = listOf(named) + latest.filterIndexed { i, _ -> i != index }, activeRoute = kept ?: named, flockOnRoute = emptyList())
+                    }
                     liftedSaved = true
                     continue
                 }
@@ -8172,7 +8243,7 @@ class MapViewModel @Inject constructor(
                 // A saved route LEADS the list, selected (user 2026-09-30): it is the way you chose.
                 val mine = r.copy(detourPlan = vias, savedName = saved.name)
                 invalidateCameraPlan()
-                _state.update { it.copy(routes = listOf(mine) + it.routes, activeRoute = mine, flockOnRoute = emptyList()) }
+                _state.update { it.copy(routes = listOf(mine) + it.routes, activeRoute = it.activeRoute.takeIf { pickedByHand } ?: mine, flockOnRoute = emptyList()) }
                 liftedSaved = true
                 android.util.Log.i("VelaSavedRoute", "offered a saved route through ${vias.size} via(s)")
             }
@@ -8189,41 +8260,52 @@ class MapViewModel @Inject constructor(
     /** Ask Google for the same trip with tolls avoided and set the answer beside the routes on
      *  offer: the fastest says it may have tolls, the avoiding route says it has none, and each
      *  row already shows its time and distance ([app.vela.core.nav.TollCompare]). The avoiding
-     *  route joins the list at the END when it is not one of the routes. A route set that changed
-     *  while this ran (a mode switch, an edit, a saved route lifted to the top) is left alone. */
+     *  route joins the list at the END when it is not one of the routes. It is asked for as Google
+     *  gives it, its turns named when it is picked, so it is on screen a second or two after the
+     *  routes it stands beside. A list that changed meanwhile (the full answer in, a saved route
+     *  lifted to the top) is compared again; a new trip or mode ends this job. */
     private fun offerNoTollRoute(
         origin: LatLng, dest: LatLng, mode: TravelMode, stops: List<LatLng>,
         avoidHighways: Boolean, avoidFerries: Boolean, stillWanted: () -> Boolean,
     ) {
         noTollJob?.cancel()
         noTollJob = viewModelScope.launch {
-            val avoiding = runCatching { dataSource.directions(origin, dest, mode, stops, true, avoidHighways, avoidFerries) }
+            val quick = if (stops.isNotEmpty()) null
+                else runCatching { dataSource.firstRoutes(origin, dest, true, avoidHighways, avoidFerries) }.getOrDefault(emptyList()).firstOrNull()
+            ensureActive()
+            val avoiding = quick ?: runCatching { dataSource.directions(origin, dest, mode, stops, true, avoidHighways, avoidFerries) }
                 .getOrDefault(emptyList()).firstOrNull() ?: return@launch
             ensureActive()
-            val latest = _state.value.routes
-            if (latest.isEmpty() || !stillWanted()) return@launch
-            val plan = withContext(Dispatchers.Default) {
-                app.vela.core.nav.TollCompare.plan(latest, avoiding, app.vela.core.nav.SavedRoutes::sameWay)
-            } ?: return@launch
-            val out = app.vela.core.nav.TollCompare.apply(latest, plan, avoiding)
-            val appended = plan.avoidingIdx == null
-            _state.update { st ->
-                if (st.routes !== latest || !stillWanted()) st
-                else {
-                    val active = st.routes.indexOfFirst { it === st.activeRoute }.takeIf { it >= 0 }?.let { out[it] } ?: st.activeRoute
+            noTollAnswer = avoiding
+            while (true) {
+                val latest = _state.value.routes
+                if (latest.isEmpty() || !stillWanted()) return@launch
+                // The full answer already took it in (FirstLook.settle).
+                if (latest.any { it.tolls == app.vela.core.model.TollNote.NO_TOLLS }) return@launch
+                val plan = withContext(Dispatchers.Default) {
+                    app.vela.core.nav.TollCompare.plan(latest, avoiding, app.vela.core.nav.SavedRoutes::sameWay)
+                }
+                ensureActive()
+                if (_state.value.routes !== latest) continue
+                if (plan == null || !stillWanted()) return@launch
+                val out = app.vela.core.nav.TollCompare.apply(latest, plan, avoiding)
+                val appended = plan.avoidingIdx == null
+                _state.update { st ->
+                    val active = latest.indexOfFirst { it === st.activeRoute }.takeIf { it >= 0 }?.let { out[it] } ?: st.activeRoute
                     st.copy(
                         routes = out, activeRoute = active,
                         flockOnRoute = if (appended) emptyList() else st.flockOnRoute,
                     )
                 }
+                // The list grew: the camera counts are index-aligned, so count again. Under a first
+                // look the full answer counts them.
+                if (appended && !firstLookUp) {
+                    invalidateCameraPlan()
+                    refreshFlockOnRoute(out, cameraRoutePlan.epoch, origin, dest, mode, stops, false, avoidHighways, avoidFerries)
+                }
+                android.util.Log.i("VelaToll", "tolls: fastest may have tolls, avoiding route ${if (appended) "added" else "already on offer"}")
+                return@launch
             }
-            if (_state.value.routes !== out) return@launch
-            // The list grew: the camera counts are index-aligned, so count again.
-            if (appended) {
-                invalidateCameraPlan()
-                refreshFlockOnRoute(out, cameraRoutePlan.epoch, origin, dest, mode, stops, false, avoidHighways, avoidFerries)
-            }
-            android.util.Log.i("VelaToll", "tolls: fastest may have tolls, avoiding route ${if (plan.avoidingIdx == null) "added" else "already on offer"}")
         }
     }
 
@@ -8368,6 +8450,9 @@ class MapViewModel @Inject constructor(
         savedRoutesJob?.cancel()
         noTollJob?.cancel()
         namingJob?.cancel()
+        noTollAnswer = null
+        firstLookUp = false
+        pickedByHand = false
         invalidateCameraPlan()
     }
 
@@ -8446,7 +8531,7 @@ class MapViewModel @Inject constructor(
                             flockOnRoute = order.map { i -> counts[i] },
                         )
                     }
-                    selectRoute(0)
+                    openRoute(0)
                 }
             }
             // SIDE STREETS (issue #600, opt-in): the leading route still passes cameras, so try the
@@ -8489,7 +8574,7 @@ class MapViewModel @Inject constructor(
                                     flockOnRoute = it.flockOnRoute.toMutableList().apply { add(minOf(at, size), n) },
                                 )
                             }
-                            if (!keepSaved) selectRoute(0)
+                            if (!keepSaved) openRoute(0)
                         }
                     }
                 }

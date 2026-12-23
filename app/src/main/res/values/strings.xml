@@ -1770,6 +1770,15 @@
     <string name="settings_toll_option_hint">When you plan a drive, also asks for the same trip with tolls avoided. If the fastest route differs, it is marked "May have tolls" and the route without tolls is listed beside it, each with its own time and distance. One more directions request per trip.</string>
     <string name="route_may_have_tolls">May have tolls</string>
     <string name="route_no_tolls">No tolls</string>
+    <string name="route_switch_no_tolls">No tolls: %1$s</string> <!-- format: %1$s is a time -->
+    <string name="route_switch_no_tolls_longer">No tolls: %1$s (%2$s longer)</string> <!-- format: two times -->
+    <string name="route_switch_fewer_tolls">Fewer tolls: %1$s</string> <!-- format: %1$s is a time -->
+    <string name="route_switch_fewer_tolls_longer">Fewer tolls: %1$s (%2$s longer)</string> <!-- format: two times -->
+    <string name="route_switch_tolls">With tolls: %1$s</string> <!-- format: %1$s is a time -->
+    <string name="route_updating">Updating the routes…</string>
+    <string name="route_updating_no_tolls">Finding routes without tolls…</string>
+    <string name="route_none_found">No route found</string>
+    <string name="route_none_found_why">There may be no road to this place, or the connection failed.</string>
     <string name="settings_turn_arrows">Turn arrows on the route</string>
     <string name="settings_turn_arrows_hint">Short arrows on the route at the turns ahead while you drive.</string>
     <string name="settings_turn_instruction_text">Written directions on the turn card</string>

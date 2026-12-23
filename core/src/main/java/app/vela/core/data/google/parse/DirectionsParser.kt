@@ -237,6 +237,7 @@ object DirectionsParser {
 
     /** A Google step's point may sit this far from the line and still place the step there. */
     private const val STEP_POINT_OFF_M = 60.0
+    private const val FLAT_M_PER_DEG = 111_195.0
     /** The first step is a start of its own only past this far into the line. */
     private const val START_STEP_M = 1.0
     /** Past the search's start, a nearer pass of the line must be closer by this much per meter
@@ -289,7 +290,7 @@ object DirectionsParser {
                 k == steps.lastIndex && m.type == ManeuverType.ARRIVE -> total
                 else -> placed[k]
             }
-            out += a to m.copy(location = pointAlong(polyline, if (total > 0.0) a / total else 0.0))
+            out += a to m.copy(location = app.vela.core.nav.RouteProjection.pointAt(polyline, cum, a))
         }
         if (steps.last().first.type != ManeuverType.ARRIVE) {
             out += total to Maneuver(ManeuverType.ARRIVE, phrase("arrive", null, null, null, null, null), polyline.last(), 0.0, 0.0)
@@ -310,6 +311,9 @@ object DirectionsParser {
             val px = (p.lng - a.lng) * k; val py = p.lat - a.lat
             val len2 = bx * bx + by * by
             val t = if (len2 <= 0.0) 0.0 else ((px * bx + py * by) / len2).coerceIn(0.0, 1.0)
+            // Most of a long line is nowhere near the step: out before the exact distance is taken.
+            val ox = (px - bx * t) * FLAT_M_PER_DEG; val oy = (py - by * t) * FLAT_M_PER_DEG
+            if (ox * ox + oy * oy > 4 * STEP_POINT_OFF_M * STEP_POINT_OFF_M) continue
             val along = maxOf(fromM, cum[i] + (cum[i + 1] - cum[i]) * t)
             val f = if (cum[i + 1] > cum[i]) ((along - cum[i]) / (cum[i + 1] - cum[i])).coerceIn(0.0, 1.0) else 0.0
             val d = LatLng(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f).distanceTo(p)

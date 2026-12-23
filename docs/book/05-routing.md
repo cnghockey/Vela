@@ -394,6 +394,19 @@ source answers. If the car is on the open router's own route, or one snapped thr
 Google's line, the recheck also puts it back on Google's line ([chapter 4](04-navigation.md)).
 Every route carries a `RouteSource` tag naming what produced it, and the trip log records it.
 
+### The first look
+
+On a long trip Google's routes and times are known seconds before the turns are named. So a drive
+shows Google's routes as soon as they come, about 2 seconds for Montreal to New York, and the full
+answer takes their place 2 to 3 seconds later. A route you pick meanwhile stays picked. When you
+change an avoid chip or the time, the old figures dim, the chooser says "Finding routes without
+tolls…" or "Updating the routes…", and Start waits for the new routes. A trip with stops shows only
+the full answer. When nothing answers with a route, the chooser says "No route found".
+
+The open router starts and ends a trip at the nearest road it can link, even across an ocean:
+Montreal to Paris came back as a drive from the west of Ireland. An answer that moved an end more
+than 50 km (`MOVED_MAX_M`) is dropped.
+
 ### Alternates and the order of the list
 
 The other rows are mostly Google's own alternates, since those account for traffic. They
@@ -540,7 +553,8 @@ the fastest one uses a toll road. When the avoiding route runs the same way as t
 Google still marks it as tolled, nothing more is said. When it differs, the fastest row says "May
 have tolls" and the avoiding row says "No tolls", added at the end of the list, past the usual
 four if need be, when it is not already one of the routes. Each row shows its own time and
-distance. The word is "may" because Vela has no toll record behind it. A drive started on the
+distance. In the Google-style chooser a line under the open route's time puts the two side by side,
+"No tolls: 6 h 48 min (16 min longer)", and a tap opens the other one. The word is "may" because Vela has no toll record behind it. A drive started on the
 "No tolls" row keeps avoiding tolls in its reroutes and rechecks, so a recheck never offers the
 tolled route back as faster.
 
@@ -582,8 +596,11 @@ between exits and rounds the whole trip once, which gives the price on its own r
 price depends on the E-ZPass. The Thruway and the MTA give their low price only to a New York pass,
 the Port Authority to a New York or a New Jersey one, and a pass from anywhere else pays what a car
 billed by mail pays. With such a pass the Port Authority costs more in its peak hours. When the route also drives a toll
-road Vela knows and has no price for, such as the New Jersey Turnpike or the streets into
-Manhattan's congestion zone, the row says "Toll at least". The Thruway's and the Port Authority's
+road Vela knows and has no price for, such as the New Jersey Turnpike, the row says "Toll at least".
+It says so too when the route enters Manhattan's congestion zone. That charge is for the streets
+south of 60th Street, so the file holds their outline, and a drive that stays on the FDR Drive or
+the West Side Highway, which are free, is outside it. Google does not count this charge as a toll,
+so a route into the zone never says "No tolls", even when Google's does. The Thruway's and the Port Authority's
 rates are in the file until 31 December 2027, and the MTA's until 28 February 2027, since it plans
 an increase soon after.
 

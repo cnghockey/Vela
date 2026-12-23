@@ -50,7 +50,8 @@ class TollPrice(val charges: List<TollCharge>, val complete: Boolean)
  * however much of it the route drives: its bands hold cents per crossing, not per kilometer. A
  * `gates` road is priced where it charges: each gate is a short piece of road and the units a car
  * pays for driving it (a mile count, or 1), its bands hold cents per unit, and the sum is rounded
- * once. A period can hold other bands for a driver with a given pass (`pass_bands`). A trip
+ * once. An `area` is a part of a city that charges for driving in: a drive that starts inside pays
+ * nothing to leave. A period can hold other bands for a driver with a given pass (`pass_bands`). A trip
  * is priced at the time it reaches the road, from the rate period in force on that day. A road with
  * no period in force that day shows no price, never an old one. Saturday and Sunday are the weekend;
  * a weekday holiday is priced as a weekday.
@@ -139,8 +140,52 @@ object Tolls {
     /** A trip through one gate, and the units it pays. */
     internal class Passed(val run: Run, val units: Double)
 
-    /** Pieces of road in the direction of traffic. A stretch on them counts from [minRunM]. */
-    internal class Track(private val box: DoubleArray, lines: List<List<LatLng>>, private val minRunM: Double) {
+    /** Where a road charges, inside [box]. A stretch on it counts from [minRunM]. */
+    internal abstract class Place(private val box: DoubleArray, private val minRunM: Double) {
+        fun inBox(p: LatLng): Boolean = p.lat in box[0]..box[2] && p.lng in box[1]..box[3]
+
+        /** Whether a car at [p] going toward [heading] is on it. */
+        protected abstract fun holds(p: LatLng, heading: Double): Boolean
+
+        /** The stretches of [driven] on it, in order. */
+        open fun runs(driven: Driven): List<Run> {
+            val out = ArrayList<Run>()
+            var start = -1
+            var last = -1
+            fun close() {
+                val lengthM = (last - start + 1) * STEP_M
+                if (start >= 0 && lengthM >= minRunM) {
+                    out += Run(start * STEP_M, lengthM, driven.points[last].lng > driven.points[start].lng)
+                }
+                start = -1
+            }
+            driven.points.forEachIndexed { i, p ->
+                if (inBox(p) && holds(p, driven.bearingAt(i))) {
+                    if (start < 0) start = i else if ((i - last) * STEP_M > GAP_M) { close(); start = i }
+                    last = i
+                } else if (start >= 0 && (i - last) * STEP_M > GAP_M) close()
+            }
+            close()
+            return out
+        }
+    }
+
+    /** All the streets inside [edge], for a drive that enters it. */
+    internal class Area(private val edge: List<LatLng>, box: DoubleArray) : Place(box, MIN_AREA_M) {
+        override fun holds(p: LatLng, heading: Double): Boolean {
+            var inside = false
+            for (i in edge.indices) {
+                val a = edge[i]; val b = edge[(i + 1) % edge.size]
+                if ((a.lat > p.lat) != (b.lat > p.lat) && p.lng < (b.lng - a.lng) * (p.lat - a.lat) / (b.lat - a.lat) + a.lng) inside = !inside
+            }
+            return inside
+        }
+
+        override fun runs(driven: Driven): List<Run> = super.runs(driven).filter { it.startM > 0.0 }
+    }
+
+    /** Pieces of road in the direction of traffic. */
+    internal class Track(box: DoubleArray, lines: List<List<LatLng>>, minRunM: Double) : Place(box, minRunM) {
         private class Seg(val a: LatLng, val b: LatLng, val heading: Double)
 
         /** The road's pieces, by the grid cell their box touches. */
@@ -153,38 +198,14 @@ object Tolls {
             }
         }
 
-        fun inBox(p: LatLng): Boolean = p.lat in box[0]..box[2] && p.lng in box[1]..box[3]
-
-        private fun onRoad(p: LatLng, heading: Double): Boolean =
+        override fun holds(p: LatLng, heading: Double): Boolean =
             grid[key(cell(p.lat), cell(p.lng))]?.any { s ->
                 angleBetween(heading, s.heading) <= HEADING_TOLERANCE_DEG && distanceToSegM(p, s.a, s.b) <= ON_M
             } == true
-
-        /** The stretches of [driven] on the road, in order. */
-        fun runs(driven: Driven): List<Run> {
-            val out = ArrayList<Run>()
-            var start = -1
-            var last = -1
-            fun close() {
-                val lengthM = (last - start + 1) * STEP_M
-                if (start >= 0 && lengthM >= minRunM) {
-                    out += Run(start * STEP_M, lengthM, driven.points[last].lng > driven.points[start].lng)
-                }
-                start = -1
-            }
-            driven.points.forEachIndexed { i, p ->
-                if (inBox(p) && onRoad(p, driven.bearingAt(i))) {
-                    if (start < 0) start = i else if ((i - last) * STEP_M > GAP_M) { close(); start = i }
-                    last = i
-                } else if (start >= 0 && (i - last) * STEP_M > GAP_M) close()
-            }
-            close()
-            return out
-        }
     }
 
-    /** Where a road charges: a stretch of [track], for [units], or for its length when null. */
-    internal class Gate(val track: Track, val units: Double?)
+    /** A stretch of [place] costs [units], or its length when null. */
+    internal class Gate(val place: Place, val units: Double?)
 
     internal class Road(
         val id: String,
@@ -201,7 +222,7 @@ object Tolls {
 
         /** The stretches of [driven] this road charges for. */
         fun passed(driven: Driven): List<Passed> = gates.flatMap { g ->
-            g.track.runs(driven).map { Passed(it, g.units ?: (it.lengthM / 1000.0)) }
+            g.place.runs(driven).map { Passed(it, g.units ?: (it.lengthM / 1000.0)) }
         }
 
         /** The road's toll for [passed], or null when one of them has no price: it falls on a day
@@ -228,13 +249,17 @@ object Tolls {
             fun parse(o: JsonObject): Road? = runCatching {
                 val kind = o.str("kind")
                 val currency = o.str("currency")
-                if (kind !in setOf("distance", "crossing", "gates") || currency !in setOf("CAD", "USD")) return null
+                if (kind !in setOf("distance", "crossing", "gates", "area") || currency !in setOf("CAD", "USD")) return null
                 val box = o.getValue("box").jsonArray.map { it.jsonPrimitive.double }.toDoubleArray()
                 require(box.size == 4)
-                val gates = if (kind == "gates") o.getValue("gates").jsonArray.map { it.jsonObject }.map { g ->
-                    val lines = lines(g)
-                    Gate(Track(boxOf(lines), lines, g.getValue("min_m").jsonPrimitive.double), g.getValue("units").jsonPrimitive.double)
-                } else listOf(Gate(Track(box, lines(o), MIN_RUN_M), if (kind == "crossing") 1.0 else null))
+                val gates = when (kind) {
+                    "gates" -> o.getValue("gates").jsonArray.map { it.jsonObject }.map { g ->
+                        val lines = lines(g)
+                        Gate(Track(boxOf(lines), lines, g.getValue("min_m").jsonPrimitive.double), g.getValue("units").jsonPrimitive.double)
+                    }
+                    "area" -> listOf(Gate(Area(points(o.str("area")), box), 1.0))
+                    else -> listOf(Gate(Track(box, lines(o), MIN_RUN_M), if (kind == "crossing") 1.0 else null))
+                }
                 val periods = o.getValue("periods").jsonArray.map { pe ->
                     val p = pe.jsonObject
                     Period(
@@ -258,9 +283,10 @@ object Tolls {
                 }
             }
 
-            private fun lines(o: JsonObject): List<List<LatLng>> = o.getValue("lines").jsonArray.map { l ->
-                l.jsonPrimitive.content.split(' ').map { p -> p.split(',').let { LatLng(it[0].toDouble(), it[1].toDouble()) } }
-            }
+            private fun lines(o: JsonObject): List<List<LatLng>> = o.getValue("lines").jsonArray.map { points(it.jsonPrimitive.content) }
+
+            private fun points(s: String): List<LatLng> =
+                s.split(' ').map { p -> p.split(',').let { LatLng(it[0].toDouble(), it[1].toDouble()) } }
 
             /** The box of [lines], with a margin past [ON_M]. */
             private fun boxOf(lines: List<List<LatLng>>): DoubleArray {
@@ -283,6 +309,9 @@ object Tolls {
 
     /** A shorter stretch than this is a road passing over or under, not a trip on it. */
     private const val MIN_RUN_M = 1_000.0
+
+    /** A shorter stretch than this in a charged area is the edge drawn a little off the road. */
+    private const val MIN_AREA_M = 150.0
 
     /** The grid the pieces are filed in, in degrees, and the margin each piece's box gets (about
      *  35 m of latitude, more than [ON_M]). */

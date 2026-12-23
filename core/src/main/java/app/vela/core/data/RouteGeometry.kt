@@ -312,6 +312,10 @@ object RouteGeometry {
      *  a snap beyond this landed on some other road. */
     private const val VIA_SNAP_MAX_M = 40.0
 
+    /** An end moved farther than this to reach a road was moved off the trip: another shore, or a
+     *  place no road leads to. */
+    private const val MOVED_MAX_M = 50_000.0
+
     private fun routeOsrm(
         http: OkHttpClient,
         points: List<LatLng>,
@@ -371,6 +375,14 @@ object RouteGeometry {
                                 i !in looseVias && (wps[i].jsonObject["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0) > VIA_SNAP_MAX_M
                             }
                             if (badVia) return emptyList()
+                        }
+                        // The router starts and ends a trip at the nearest road it can link, however far
+                        // that is: Montreal to Paris came back as a drive from the west of Ireland.
+                        // No road reaches such a place, so there is no route.
+                        val movedM = body["waypoints"]?.jsonArray?.maxOfOrNull { it.jsonObject["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0 } ?: 0.0
+                        if (movedM > MOVED_MAX_M) {
+                            onFailure?.invoke("the router moved an end ${(movedM / 1000).toInt()} km to a road")
+                            return emptyList()
                         }
                         val routes = body["routes"]?.jsonArray
                         if (routes != null) return routes.mapNotNull { parseOsrmRoute(it.jsonObject) }

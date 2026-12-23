@@ -171,7 +171,21 @@ interface MapDataSource {
         behind: List<LatLng> = emptyList(),
         // Filled in when the routes were judged against [departBearingDeg] or [behind].
         turnRound: TurnRoundVerdict? = null,
+        // Called once, on any thread, when Google has answered a drive being planned: its routes
+        // with their times, provisional (no turns named yet), as much as four seconds before the
+        // full answer on a long trip. Never on a reroute, and not at all without Google.
+        onFirst: ((List<Route>) -> Unit)? = null,
     ): List<Route>
+
+    /** Only what [directions] hands to its onFirst: Google's own drives for a trip, provisional.
+     *  [nameRoute] completes the one that is picked. Empty when Google gives none. */
+    suspend fun firstRoutes(
+        origin: LatLng,
+        destination: LatLng,
+        avoidTolls: Boolean = false,
+        avoidHighways: Boolean = false,
+        avoidFerries: Boolean = false,
+    ): List<Route> = emptyList()
 
     /** The time the chooser's Drive tab would show for a trip (the fastest route's, in traffic
      *  when known), for a travel-mode chip: one Google request when Google answers, the whole

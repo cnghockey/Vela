@@ -1435,6 +1435,15 @@
     <string name="settings_toll_option_hint">Quand vous planifiez un trajet en voiture, demande aussi le même trajet en évitant les péages. Si l\'itinéraire le plus rapide diffère, il est marqué « Péage possible » et l\'itinéraire sans péage est listé à côté, chacun avec sa durée et sa distance. Une demande d\'itinéraire de plus par trajet.</string>
     <string name="route_may_have_tolls">Péage possible</string>
     <string name="route_no_tolls">Sans péage</string>
+    <string name="route_switch_no_tolls">Sans péage : %1$s</string>
+    <string name="route_switch_no_tolls_longer">Sans péage : %1$s (%2$s de plus)</string>
+    <string name="route_switch_fewer_tolls">Moins de péages : %1$s</string>
+    <string name="route_switch_fewer_tolls_longer">Moins de péages : %1$s (%2$s de plus)</string>
+    <string name="route_switch_tolls">Avec péage : %1$s</string>
+    <string name="route_updating">Mise à jour des itinéraires…</string>
+    <string name="route_updating_no_tolls">Recherche d\'itinéraires sans péage…</string>
+    <string name="route_none_found">Aucun itinéraire trouvé</string>
+    <string name="route_none_found_why">Il n\'y a peut-être pas de route vers ce lieu, ou la connexion a échoué.</string>
     <string name="route_toll_about">Péage d\'environ %1$s</string>
     <string name="route_toll_about_fee">Péage d\'environ %1$s + %2$s de frais</string>
     <string name="route_toll_range">Péage d\'environ %1$s à %2$s</string>

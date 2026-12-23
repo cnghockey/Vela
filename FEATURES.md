@@ -169,7 +169,10 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   you planned it.
 - Avoid tolls, highways, ferries or cameras. Set Leave now, Depart at or Arrive by.
 - When the fastest drive may use a toll road, the chooser also lists the same trip without tolls,
-  each with its time and distance. "No-toll route option" turns it off.
+  each with its time and distance. A line under the route's time shows the other choice, such as
+  "No tolls: 6 h 48 min (16 min longer)", and a tap takes it. "No-toll route option" turns it off.
+- Routes show as soon as their times are known. While new ones replace them, the old figures dim and
+  the chooser says so. A place no road leads to gives "No route found".
 - A route on Ontario's Highway 407 ETR shows a toll range for a car, from the kilometers driven and the
   road's published rates for the direction and the hour, with the camera charge when there is no
   transponder. A route over the A-25 or A-30 bridge in Quebec shows the toll for a car at the time
@@ -179,7 +182,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
 - A route on the New York State Thruway, or over New York City's toll bridges and tunnels, shows the
   toll for a car in US dollars, at the 2026 and 2027 rates and the hour's price. It says
   "Toll at least" when the route also drives a toll road Vela has no price for, such as the New
-  Jersey Turnpike or Manhattan's congestion zone.
+  Jersey Turnpike, or enters Manhattan's congestion zone. The FDR Drive and the West Side Highway
+  are free and add nothing.
 - When a toll depends on the driver's E-ZPass or transponder, Vela asks once, when directions first
   need it ("Do you have an E-ZPass?"), and from then on shows the price that driver pays. Settings
   can change the answer.

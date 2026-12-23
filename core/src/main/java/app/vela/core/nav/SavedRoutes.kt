@@ -4,7 +4,10 @@ import app.vela.core.model.LatLng
 import app.vela.core.model.Place
 import app.vela.core.model.SavedRoute
 import app.vela.core.model.TravelMode
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 /**
@@ -33,6 +36,7 @@ object SavedRoutes {
     /** Stops on one trip: a run saves at most this many, and the chooser adds no more. */
     const val MAX_STOPS = 10
     private const val STEP_M = 25.0
+    private const val CELL_DEG = 0.005
     private const val END_SKIP_M = 150.0
 
     /** Where a saved route opens from: the place it was planned from, at the start of its line, or
@@ -53,12 +57,13 @@ object SavedRoutes {
         if (saved.size < 2 || reference.size < 2) return emptyList()
         val samples = densify(saved)
         val total = samples.last().second
+        val near = Near(reference)
         // Runs of consecutive samples off the reference line, as [startM, endM] along the saved line.
         val runs = mutableListOf<Pair<Int, Int>>()
         var start = -1
         for ((i, s) in samples.withIndex()) {
             val inside = s.second > END_SKIP_M && s.second < total - END_SKIP_M
-            val off = inside && distToLine(s.first, reference) > OFF_M
+            val off = inside && !near.has(s.first)
             if (off && start < 0) start = i
             if (!off && start >= 0) { runs += start to i - 1; start = -1 }
         }
@@ -92,8 +97,39 @@ object SavedRoutes {
     }
 
     /** True when every sample of [a] lies within [OFF_M] of [b]: the same way. */
-    fun sameWay(a: List<LatLng>, b: List<LatLng>): Boolean =
-        a.size >= 2 && b.size >= 2 && densify(a).all { distToLine(it.first, b) <= OFF_M }
+    fun sameWay(a: List<LatLng>, b: List<LatLng>): Boolean {
+        if (a.size < 2 || b.size < 2) return false
+        val near = Near(b)
+        return densify(a).all { near.has(it.first) }
+    }
+
+    /** Whether a point lies within [OFF_M] of [line]. The line's pieces are filed by the grid cells
+     *  they pass, so a point is held against the few near it: held against all of them, comparing two
+     *  600 km routes took 9 s on a PC, and the chooser's no-toll route came a minute late or never. */
+    private class Near(private val line: List<LatLng>) {
+        private val padLat = OFF_M * 1.1 / 110_540.0
+        private val padLng = OFF_M * 1.1 / (111_320.0 * cos(Math.toRadians(line.maxOf { abs(it.lat) } + 0.1)).coerceAtLeast(0.01))
+        private val cells = HashMap<Long, MutableList<Int>>().also { m ->
+            for (i in 1 until line.size) {
+                val a = line[i - 1]; val b = line[i]
+                // A long straight piece is filed a cell's length at a time: the box round all of it
+                // would hold every cell between its ends.
+                val n = ceil(maxOf(abs(b.lat - a.lat), abs(b.lng - a.lng)) / CELL_DEG).toInt().coerceAtLeast(1)
+                for (k in 0 until n) {
+                    val lat0 = a.lat + (b.lat - a.lat) * k / n; val lat1 = a.lat + (b.lat - a.lat) * (k + 1) / n
+                    val lng0 = a.lng + (b.lng - a.lng) * k / n; val lng1 = a.lng + (b.lng - a.lng) * (k + 1) / n
+                    for (r in row(minOf(lat0, lat1) - padLat)..row(maxOf(lat0, lat1) + padLat))
+                        for (c in row(minOf(lng0, lng1) - padLng)..row(maxOf(lng0, lng1) + padLng))
+                            m.getOrPut(key(r, c)) { ArrayList(4) }.let { if (it.lastOrNull() != i) it.add(i) }
+                }
+            }
+        }
+
+        fun has(p: LatLng): Boolean = cells[key(row(p.lat), row(p.lng))]?.any { distToPiece(p, line[it - 1], line[it]) <= OFF_M } == true
+
+        private fun row(v: Double): Int = floor(v / CELL_DEG).toInt()
+        private fun key(r: Int, c: Int): Long = (r.toLong() shl 32) xor (c.toLong() and 0xffffffffL)
+    }
 
     /** The line resampled every [STEP_M], each point with its distance along the line. */
     private fun densify(line: List<LatLng>): List<Pair<LatLng, Double>> {
@@ -114,21 +150,16 @@ object SavedRoutes {
         return out
     }
 
-    private fun distToLine(p: LatLng, line: List<LatLng>): Double {
-        var best = Double.MAX_VALUE
+    private fun distToPiece(p: LatLng, a: LatLng, b: LatLng): Double {
         val kx = 111_320.0 * cos(Math.toRadians(p.lat))
         val ky = 110_540.0
-        for (i in 1 until line.size) {
-            val ax = (line[i - 1].lng - p.lng) * kx; val ay = (line[i - 1].lat - p.lat) * ky
-            val bx = (line[i].lng - p.lng) * kx; val by = (line[i].lat - p.lat) * ky
-            val dx = bx - ax; val dy = by - ay
-            val len2 = dx * dx + dy * dy
-            val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
-            val x = ax + dx * t; val y = ay + dy * t
-            val d = x * x + y * y
-            if (d < best) best = d
-        }
-        return sqrt(best)
+        val ax = (a.lng - p.lng) * kx; val ay = (a.lat - p.lat) * ky
+        val bx = (b.lng - p.lng) * kx; val by = (b.lat - p.lat) * ky
+        val dx = bx - ax; val dy = by - ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+        val x = ax + dx * t; val y = ay + dy * t
+        return sqrt(x * x + y * y)
     }
 
     private fun dist(a: LatLng, b: LatLng): Double {

@@ -13,7 +13,8 @@ with no pass, or with a pass from another state. "ny" and "nj" are the prices wi
 New Jersey E-ZPass, left out where the pass changes nothing.
 
 "unpriced" names the toll roads around these that have no price here. They get gates too, so a
-route that drives one shows a least price in place of a total that is too low.
+route that drives one shows a least price in place of a total that is too low. "areas" are parts of
+a city that charge for driving in, each with its edge as [latitude, longitude] points.
 
   build-us-tolls.py [--osm FILE] [--out DIR]
 
@@ -33,13 +34,8 @@ UA = "toll-table-build/1.0"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 BOX = "40.45,-79.85,43.25,-73.25"
 ROADS = '["highway"~"^(motorway|trunk|primary|secondary|motorway_link|trunk_link)$"]'
-# The second part is Manhattan's congestion charge: the gantries, and the streets they stand on.
 QUERY = f"""[out:json][timeout:170];
 way{ROADS}["toll"="yes"]({BOX});
-out tags geom;
-node["highway"="toll_gantry"]["operator"~"^Metropolitan Trans"](40.69,-74.03,40.78,-73.94);
-out;
-way(bn)["highway"];
 out tags geom;"""
 # A point further than this from a toll road means the map or the point changed.
 SEED_M = 20
@@ -73,11 +69,9 @@ def foot(p, a, b):
 
 class Map:
     def __init__(self, answer):
-        self.ways, self.gantries, seen = [], [], set()
+        self.ways, seen = [], set()
         for e in answer["elements"]:
-            if e["type"] == "node":
-                self.gantries.append((e["lat"], e["lon"]))
-            elif e["id"] not in seen:
+            if e["type"] == "way" and e["tags"].get("toll") == "yes" and e["id"] not in seen:
                 seen.add(e["id"])
                 g = [(p["lat"], p["lon"]) for p in e["geometry"]]
                 t = e["tags"]
@@ -171,12 +165,23 @@ def bands(rate):
     return {"any": {day: [[0, rate, rate]] for day in ("weekday", "weekend")}}
 
 
+def box(pts):
+    lat, lng = [p[0] for p in pts], [p[1] for p in pts]
+    return [round(min(lat) - 0.02, 2), round(min(lng) - 0.02, 2), round(max(lat) + 0.02, 2), round(max(lng) + 0.02, 2)]
+
+
+def area(a, zone):
+    return {
+        "id": a["id"], "name": a["name"], "currency": "USD", "zone": zone, "kind": "area",
+        "box": box(a["edge"]), "area": " ".join(f"{lat},{lng}" for lat, lng in a["edge"]), "periods": [],
+    }
+
+
 def road(rid, name, zone, gates, periods):
     pts = [[float(x) for x in p.split(",")] for g in gates for line in g["lines"] for p in line.split(" ")]
-    lat, lng = [p[0] for p in pts], [p[1] for p in pts]
     return {
         "id": rid, "name": name, "currency": "USD", "zone": zone, "kind": "gates",
-        "box": [round(min(lat) - 0.02, 2), round(min(lng) - 0.02, 2), round(max(lat) + 0.02, 2), round(max(lng) + 0.02, 2)],
+        "box": box(pts),
         "gates": gates,
         "periods": [{
             "effective": p["effective"], "valid_until": p["valid_until"], "source": p["source"],
@@ -187,15 +192,14 @@ def road(rid, name, zone, gates, periods):
 
 
 def unpriced(m, spec):
-    """Gates on the named toll roads, every few kilometres each way, and at the Manhattan gantries
-    a car passes on its way in (toward "manhattan", the middle of the charged zone), and in
-    the tunnels that end inside that zone ("entries")."""
+    """Gates on the named toll roads, every few kilometres each way, and in the tunnels that end
+    inside Manhattan's charged area ("entries")."""
     names, refs, every = re.compile("|".join(spec["names"])), set(spec["refs"]), spec["every_km"] * 1000
     gates, held = [], []
     for way in m.ways:
         g, t = way
         called = " ".join(t.get(k, "") for k in ("name", "bridge:name"))
-        if is_ramp(way) or t.get("toll") != "yes" or not (names.search(called) or t.get("ref") in refs):
+        if is_ramp(way) or not (names.search(called) or t.get("ref") in refs):
             continue
         run = 0
         for i, (a, b) in enumerate(zip(g, g[1:])):
@@ -210,16 +214,6 @@ def unpriced(m, spec):
             line = thin(m.follow(way, i, a, 200, False)[::-1] + m.follow(way, i, a, 200, True)[1:])
             if length(line) >= 100:
                 gates.append(gate(1, [line]))
-    for p in m.gantries:
-        for way in m.ways:
-            if p in way[0]:
-                i = min(way[0].index(p), len(way[0]) - 2)
-                if turn(bearing(way[0][i], way[0][i + 1]), bearing(p, spec["manhattan"])) >= 90:
-                    break  # on the way out, which is free
-                line = thin(m.follow(way, i, p, 40, False)[::-1] + m.follow(way, i, p, 40, True)[1:])
-                if length(line) >= 40:
-                    gates.append(gate(1, [line]))
-                break
     return gates + [gate(1, [m.line((lat, lng), h, 250)[0]]) for lat, lng, h in spec["entries"]]
 
 
@@ -257,12 +251,13 @@ def main():
             gates.append(gate(g["units"], lines))
         roads.append(road(r["id"], r["name"], spec["zone"], gates, r["periods"]))
     roads.append(road("unpriced", "Other toll roads", spec["zone"], unpriced(m, spec["unpriced"]), []))
+    roads += [area(a, spec["zone"]) for a in spec["areas"]]
     out = {"version": spec["version"], "note": spec["note"], "roads": roads}
     path = os.path.join(args.out, "tolls_us.json")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
-    print(len(roads), "roads,", sum(len(r["gates"]) for r in roads), "gates,", os.path.getsize(path), "bytes")
+    print(len(roads), "roads,", sum(len(r.get("gates", [])) for r in roads), "gates,", os.path.getsize(path), "bytes")
 
 
 if __name__ == "__main__":

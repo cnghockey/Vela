@@ -1065,6 +1065,7 @@ class GoogleMapsDataSource @Inject constructor(
         budgetMs: Long?,
         behind: List<LatLng>,
         turnRound: app.vela.core.data.TurnRoundVerdict?,
+        onFirst: ((List<Route>) -> Unit)?,
     ): List<Route> {
         // A GPX track being ridden answers bicycle trips to its end, reroutes included (TrackRide).
         if (mode == TravelMode.BICYCLE) app.vela.core.data.TrackRide.routeFor(http, destination, waypoints)?.let { return it }
@@ -1076,7 +1077,7 @@ class GoogleMapsDataSource @Inject constructor(
         if (!app.vela.core.data.LowDataMode.enabled) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
             runCatching { app.vela.core.data.naming.RoadNameTiles.roadsAlong(listOf(destination)) }
         }
-        val routes = directionsPlain(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, urgent, departBearingDeg, budgetMs, behind, turnRound)
+        val routes = directionsPlain(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, urgent, departBearingDeg, budgetMs, behind, turnRound, onFirst)
         // Off the caller's thread (the view model calls from Main): the tiles' protobuf is
         // decoded here. Every route at once, so a tile host that does not answer costs one wait.
         return io { coroutineScope { routes.map { r -> async { app.vela.core.nav.Heading.bareDeparture(withLotTurn(onLine(r), urgent)) } }.awaitAll() } }.also { rs ->
@@ -1152,6 +1153,7 @@ class GoogleMapsDataSource @Inject constructor(
         budgetMs: Long?,
         behind: List<LatLng> = emptyList(),
         turnRound: app.vela.core.data.TurnRoundVerdict? = null,
+        onFirst: ((List<Route>) -> Unit)? = null,
     ): List<Route> = io {
         // Mid-drive reroutes are URGENT: one shot per source, no divergence snap, no alternates
         // polish. The retry ladders below (3x OSRM + 3x Google with backoff) are right for a
@@ -1481,7 +1483,12 @@ class GoogleMapsDataSource @Inject constructor(
             // Unstructured on a phone-first plan too: the scope would otherwise wait out Google's tries.
             val googleD = if (bounded || phoneFirst) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async {
                 googleDirectionsRetried(origin, destination, mode, googleTries, avoidTolls, avoidHighways, avoidFerries).also { gTookMs.set(budget.elapsedMs() - gAskedMs) }
-            } else async { googleDirectionsRetried(origin, destination, mode, googleTries, avoidTolls, avoidHighways, avoidFerries).also { gTookMs.set(budget.elapsedMs() - gAskedMs) } }
+            } else async {
+                googleDirectionsRetried(origin, destination, mode, googleTries, avoidTolls, avoidHighways, avoidFerries).also { g ->
+                    gTookMs.set(budget.elapsedMs() - gAskedMs)
+                    if (onFirst != null && mode == TravelMode.DRIVE) asFirst(g, avoidTolls || avoidHighways || avoidFerries).takeIf { it.isNotEmpty() }?.let(onFirst)
+                }
+            }
             // PHONE FIRST: an urgent reroute over a downloaded region computes the on-device route
             // in parallel and takes it when the open router is not back inside the short wait.
             val phoneD = if (phoneFirst) {
@@ -2501,6 +2508,25 @@ class GoogleMapsDataSource @Inject constructor(
             (m.type == app.vela.core.model.ManeuverType.UTURN || m.type.name.startsWith("TURN")) &&
                 m.location.distanceTo(here) <= SPUR_TURN_NEAR_M
         }
+    }
+
+    /** Google's routes as the chooser can show them before any turn is named: fastest first, as the
+     *  full answer is. None when an avoid was asked that the request could not carry. */
+    private fun asFirst(google: List<Route>, avoiding: Boolean): List<Route> =
+        if (avoiding && !DirectionsPb.avoidSupported(calibration.current().directionsPb)) emptyList()
+        else dedupeRoutes(
+            google.filter { it.polyline.size >= 5 }
+                .map { it.copy(provisional = true, source = RouteSource.GOOGLE_PROVISIONAL) }
+                .sortedBy { it.durationInTrafficSeconds ?: it.durationSeconds },
+        ).take(MAX_ROUTES)
+
+    override suspend fun firstRoutes(
+        origin: LatLng, destination: LatLng, avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean,
+    ): List<Route> = io {
+        asFirst(
+            googleDirectionsRetried(origin, destination, TravelMode.DRIVE, DirectionsDials.tries(false, calibration.current()), avoidTolls, avoidHighways, avoidFerries),
+            avoidTolls || avoidHighways || avoidFerries,
+        )
     }
 
     /** Drop routes that follow ~the same path as an earlier one (keeps the picker to genuinely distinct

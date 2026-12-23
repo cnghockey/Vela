@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -131,6 +131,10 @@ fun GoogleStyleDirectionsPanel(
     compact: Boolean = false,
     modifier: Modifier = Modifier,
     onShowTraffic: (() -> Unit)? = null,
+    /** New routes are on their way: the ones here are old, and Start waits for the new ones. */
+    updating: Boolean = false,
+    /** The search ended with no route. */
+    noRoute: Boolean = false,
 ) {
     val dark = isAppInDarkTheme()
     val ink = SheetPalette.ink(dark)
@@ -234,8 +238,7 @@ fun GoogleStyleDirectionsPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (r == null) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.weight(1f))
+                        NoRouteYet(noRoute, ink, dim)
                     } else {
                         val eta = r.durationInTrafficSeconds ?: r.durationSeconds
                         Text(
@@ -243,9 +246,9 @@ fun GoogleStyleDirectionsPanel(
                                 withStyle(SpanStyle(color = trafficEtaColor(r) ?: ink, fontWeight = FontWeight.Medium, fontSize = 20.sp)) { append(formatDuration(eta)) }
                                 withStyle(SpanStyle(color = dim, fontSize = 16.sp)) { append(" (${formatDistance(r.distanceMeters)})") }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).alpha(if (updating) OLD_FIGURES_ALPHA else 1f),
                         )
-                        Button(onClick = startClick) {
+                        Button(onClick = startClick, enabled = !updating) {
                             Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.place_start))
@@ -303,10 +306,7 @@ fun GoogleStyleDirectionsPanel(
                         Spacer(Modifier.height(10.dp))
                     }
                     if (route == null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text(stringResource(R.string.place_finding_route), style = MaterialTheme.typography.bodyMedium, color = dim)
-                        }
+                        NoRouteYet(noRoute, ink, dim)
                     } else {
                         val eta = route.durationInTrafficSeconds ?: route.durationSeconds
                         val fastest = routes.minOfOrNull { it.durationInTrafficSeconds ?: it.durationSeconds } ?: eta
@@ -318,6 +318,7 @@ fun GoogleStyleDirectionsPanel(
                                 }
                                 withStyle(SpanStyle(color = dim, fontSize = 18.sp)) { append(" (${formatDistance(route.distanceMeters)})") }
                             },
+                            modifier = Modifier.alpha(if (updating) OLD_FIGURES_ALPHA else 1f),
                         )
                         Spacer(Modifier.height(2.dp))
                         // "Fastest" belongs to the fastest route only: a near-tie a few seconds slower
@@ -327,10 +328,11 @@ fun GoogleStyleDirectionsPanel(
                         // The toll note shows on the open route too, as Google's card says it, not only
                         // in the list of other routes.
                         // A road in the toll file gives the price in place of the note.
-                        val tolls = routeTollText(route) ?: route.tolls?.let { stringResource(if (it == app.vela.core.model.TollNote.NO_TOLLS) R.string.route_no_tolls else R.string.route_may_have_tolls) }
+                        val tolls = routeTollWords(route, currentMode, avoidTolls)
                         // The same words the list of routes gives this route ([routeTimeWord]).
                         val word = if (routes.size > 1) routeTimeWord(isFastest, eta, fastest) else null
-                        Text(
+                        if (updating) RoutesUpdatingLine(avoidTolls, ink)
+                        else Text(
                             when (word) {
                                 RouteTimeWord.FASTEST -> listOfNotNull(stringResource(R.string.exp_chooser_fastest), via, tolls).joinToString(" · ")
                                 RouteTimeWord.SLOWER -> listOfNotNull(stringResource(R.string.exp_chooser_slower, formatDuration(eta - fastest)), via, tolls).joinToString(" · ")
@@ -356,6 +358,7 @@ fun GoogleStyleDirectionsPanel(
                         // about THIS number ("29 min ... and what else?"). Always there, so its absence
                         // never has to be interpreted; with one route it says so and does nothing.
                         Spacer(Modifier.height(6.dp))
+                        if (!updating) TollSwitchLine(routes, route, onSelectRoute)
                         if (routes.size > 1) {
                             Row(
                                 Modifier
@@ -446,7 +449,7 @@ fun GoogleStyleDirectionsPanel(
                                         listOfNotNull(
                                             formatDistance(r.distanceMeters),
                                             r.summary?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.exp_chooser_via, it) },
-                                            routeTollText(r) ?: r.tolls?.let { stringResource(if (it == app.vela.core.model.TollNote.NO_TOLLS) R.string.route_no_tolls else R.string.route_may_have_tolls) },
+                                            routeTollWords(r, currentMode, avoidTolls),
                                             if (cams > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.dir_cameras_on_route, cams, cams) else null,
                                             if (i == fewestCamIdx) stringResource(R.string.exp_chooser_fewest_cams) else null,
                                         ).joinToString(" · "),
@@ -556,7 +559,7 @@ fun GoogleStyleDirectionsPanel(
                     Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = if (compact) 6.dp else 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(onClick = startClick) {
+                    Button(onClick = startClick, enabled = !updating) {
                         Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.place_start))

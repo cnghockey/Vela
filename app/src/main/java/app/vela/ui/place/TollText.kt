@@ -28,13 +28,23 @@ import kotlinx.coroutines.withContext
  * thread once per route, toll file, pass and picked time.
  */
 @Composable
-fun routeTollText(r: Route): String? {
+fun routeTollText(r: Route): String? = tollPriceText(rememberTollPrice(r))
+
+/** What [r]'s tolls come to for this driver, null until it is worked out. */
+@Composable
+internal fun rememberTollPrice(r: Route): TollPrice? {
     val leaveMs = tollLeaveMs(r)
     val generation by TollFile.generation.collectAsState()
     val pass = TollPass.held.value
     val price by produceState<TollPrice?>(null, System.identityHashCode(r.polyline), generation, leaveMs, pass) {
         value = routeTollPrice(r, leaveMs, pass)
     }
+    return price
+}
+
+/** [price] in words ([routeTollText]), null when it holds no charge. */
+@Composable
+internal fun tollPriceText(price: TollPrice?): String? {
     val (us, charges) = price?.charges.orEmpty().partition { it.currency == "USD" }
     val dollars = us.takeIf { it.isNotEmpty() }?.let { formatToll(it.sumOf { c -> c.maxCents }, "USD") }
     // A driver who said they have no transponder pays the fee, so it is in the price.

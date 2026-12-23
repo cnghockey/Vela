@@ -33,6 +33,34 @@ class SavedRoutesTest {
         assertFalse(SavedRoutes.sameWay(saved, fastest))
     }
 
+    /** A winding road of [km], a point about every 17 m, that leaves its way east from [offAt] km
+     *  on by [offM] for 2 km. */
+    private fun road(km: Int, offAt: Int = -1, offM: Double = 0.0): List<LatLng> = (0..km * 60).map { i ->
+        val k = i / 60.0
+        val off = if (offAt >= 0 && k > offAt && k < offAt + 2) offM / 87_000.0 else 0.0
+        LatLng(38.0 + k / 111.0, -121.74 + 0.02 * kotlin.math.sin(k / 3.0) + off)
+    }
+
+    @Test fun twoRoutesOfSixHundredKilometersAreComparedAtOnce() {
+        val a = road(600)
+        val t0 = System.nanoTime()
+        assertTrue(SavedRoutes.sameWay(a, road(600, offAt = 300, offM = 40.0)))
+        assertFalse(SavedRoutes.sameWay(a, road(600, offAt = 596, offM = 90.0)))
+        // The vias are the ones the same detour gets on a short trip.
+        val short = SavedRoutes.viasAgainst(road(20, offAt = 10, offM = 500.0), road(20))
+        assertTrue(short.isNotEmpty())
+        assertEquals(short.size, SavedRoutes.viasAgainst(road(600, offAt = 300, offM = 500.0), a).size)
+        // Held point by point against the whole line this is a minute's work; it takes well under
+        // a second, and the limit only has to tell the two apart on a busy machine.
+        assertTrue("took ${(System.nanoTime() - t0) / 1_000_000} ms", System.nanoTime() - t0 < 10_000_000_000L)
+    }
+
+    @Test fun aStraightLineAcrossAnOceanIsComparedToo() {
+        val far = listOf(LatLng(45.50, -73.56), LatLng(48.85, 2.35))
+        assertTrue(SavedRoutes.sameWay(far, far))
+        assertFalse(SavedRoutes.sameWay(far, listOf(LatLng(45.50, -73.56), LatLng(47.0, 2.35))))
+    }
+
     @Test fun aLongDifferentStretchGetsMoreThanOneVia() {
         val long = listOf(p(0.0, 0.0), p(0.0, 0.005), p(0.08, 0.005), p(0.08, 0.0))
         val direct = listOf(p(0.0, 0.0), p(0.08, 0.0))

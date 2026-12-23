@@ -86,22 +86,50 @@ class OpenRouterSilentTest {
     /** A plan from the first point of [line] to its last, Google answering [line], the open router nothing. */
     private fun plan(line: List<LatLng>, vararg dials: Pair<String, Double>): Route {
         TuneOverride.reader = { key -> dials.toMap()[key] }
-        val meters = line.zipWithNext().sumOf { (a, b) -> a.distanceTo(b) }.toInt()
-        val http = OkHttpClient.Builder().addInterceptor { chain ->
-            val r = chain.request()
-            if (r.url.encodedPath == "/maps/preview/directions") reply(r, 200, googleReply(line, meters)) else reply(r, 503)
-        }.build()
-        val dir = kotlin.io.path.createTempDirectory("vela-silent").toFile().apply { deleteOnExit() }
-        val ctx = context(dir)
-        val store = CalibrationStore(ctx, http)
-        val source = GoogleMapsDataSource(http, GoogleSession(http, store), store, JsTransforms(store), DiagLog(ctx), noEngine)
         return runBlocking {
-            source.directions(
+            source(line).directions(
                 line.first(), line.last(), TravelMode.DRIVE, emptyList(),
                 avoidTolls = false, avoidHighways = false, avoidFerries = false, urgent = false,
                 departBearingDeg = null, budgetMs = null, behind = emptyList(), turnRound = null,
             )
         }.first()
+    }
+
+    /** A source whose Google answers [line], and whose open router answers nothing. */
+    private fun source(line: List<LatLng>, onGoogle: (Request) -> Unit = {}): GoogleMapsDataSource {
+        val meters = line.zipWithNext().sumOf { (a, b) -> a.distanceTo(b) }.toInt()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val r = chain.request()
+            if (r.url.encodedPath == "/maps/preview/directions") reply(r, 200, googleReply(line, meters)).also { onGoogle(r) } else reply(r, 503)
+        }.build()
+        val ctx = context(kotlin.io.path.createTempDirectory("vela-silent").toFile().apply { deleteOnExit() })
+        val store = CalibrationStore(ctx, http)
+        return GoogleMapsDataSource(http, GoogleSession(http, store), store, JsTransforms(store), DiagLog(ctx), noEngine)
+    }
+
+    @Test fun `google's routes are handed over before the full answer`() {
+        RoadNameTiles.fetch = { z, x, y -> if (z == 14 && x == 2651 && y == 6288) tile else null }
+        val line = street().second
+        val firsts = java.util.concurrent.CopyOnWriteArrayList<List<Route>>()
+        val full = runBlocking { source(line).directions(line.first(), line.last(), TravelMode.DRIVE, onFirst = { firsts += it }) }
+        val first = firsts.single().single()
+        assertTrue("its turns are not named yet", first.provisional)
+        assertEquals(RouteSource.GOOGLE_PROVISIONAL, first.source)
+        assertEquals(full.first().distanceMeters, first.distanceMeters, 1.0)
+        assertFalse(full.first().provisional)
+    }
+
+    @Test fun `the first routes alone cost one request, and none with google's traffic off`() {
+        val line = street().second
+        var asked = 0
+        val source = source(line) { asked++ }
+        assertTrue(runBlocking { source.firstRoutes(line.first(), line.last(), avoidTolls = true) }.single().provisional)
+        assertEquals(1, asked)
+        app.vela.core.data.RoutingPrefs.googleTraffic = false
+        try {
+            assertTrue(runBlocking { source.firstRoutes(line.first(), line.last(), avoidTolls = true) }.isEmpty())
+            assertEquals(1, asked)
+        } finally { app.vela.core.data.RoutingPrefs.googleTraffic = true }
     }
 
     /** The longest named street in the tile that stays well inside it, every 10 m. */

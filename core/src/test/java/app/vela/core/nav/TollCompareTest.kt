@@ -86,6 +86,17 @@ class TollCompareTest {
         assertNull(TollCompare.plan(routes, avoiding, sameWay))
     }
 
+    @Test fun `each side of the toll choice points to the other`() {
+        val tolled = route(-121.0, 600.0).copy(tolls = TollNote.MAY_HAVE_TOLLS)
+        val slowTolled = route(-121.1, 900.0).copy(tolls = TollNote.MAY_HAVE_TOLLS)
+        val free = route(-121.5, 700.0).copy(tolls = TollNote.NO_TOLLS)
+        val routes = listOf(slowTolled, tolled, route(-121.2, 650.0), free)
+        assertEquals(3, TollCompare.other(routes, tolled))
+        assertEquals(1, TollCompare.other(routes, free)) // the fastest one with tolls
+        assertNull(TollCompare.other(routes, routes[2])) // nothing is known of its tolls
+        assertNull(TollCompare.other(listOf(slowTolled, tolled), tolled))
+    }
+
     @Test fun `a drive started on the No tolls row keeps avoiding tolls`() {
         val r = route(-121.74, 900.0)
         val noTolls = r.copy(tolls = TollNote.NO_TOLLS)

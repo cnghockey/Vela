@@ -182,6 +182,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -1650,6 +1651,8 @@ fun DirectionsPanel(
     googleHeader: Boolean = false,
     onShare: () -> Unit = {},
     onClose: () -> Unit = {},
+    updating: Boolean = false, // the routes here are old, new ones are on their way
+    noRoute: Boolean = false, // the search ended with no route
 ) {
     val dark = isAppInDarkTheme()
     val ink = if (dark) InkDark else InkLight
@@ -1993,10 +1996,7 @@ fun DirectionsPanel(
                 if (currentMode == TravelMode.BICYCLE) BikeShareSection(ink, dim, dark)
                 Spacer(Modifier.height(12.dp))
                 if (routes.isEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text(stringResource(R.string.place_finding_route), style = MaterialTheme.typography.bodyMedium, color = dim)
-                    }
+                    NoRouteYet(noRoute, ink, dim)
                 } else {
                     // Fastest ETA across the alternates (list is sorted fastest-first, but take the min
                     // so the "+N min" deltas are robust even if two tie) → each slower route shows how much
@@ -2006,10 +2006,14 @@ fun DirectionsPanel(
                     // low-camera pick leads the list and the true fastest can sit below it -
                     // tagging row 0 called a slower route "Fastest" (screenshot-caught 2026-07-14).
                     val fastestIdx = routes.indexOfFirst { (it.durationInTrafficSeconds ?: it.durationSeconds) == fastestEta }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (updating) {
+                        RoutesUpdatingLine(avoidTolls, ink)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Column(Modifier.alpha(if (updating) OLD_FIGURES_ALPHA else 1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         routes.forEachIndexed { i, r ->
                             val selected = r === activeRoute || (activeRoute == null && i == 0)
-                            RouteOption(r, selected, fastestEtaSeconds = fastestEta, isFastest = i == fastestIdx, dark = dark, ink = ink, dim = dim, flockCount = flockOnRoute.getOrElse(i) { 0 }) { onSelectRoute(i) }
+                            RouteOption(r, selected, fastestEtaSeconds = fastestEta, isFastest = i == fastestIdx, dark = dark, ink = ink, dim = dim, tollWords = routeTollWords(r, currentMode, avoidTolls), flockCount = flockOnRoute.getOrElse(i) { 0 }) { onSelectRoute(i) }
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -2054,7 +2058,7 @@ fun DirectionsPanel(
                 if (routes.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = startClick, modifier = Modifier.weight(1f)) {
+                        Button(onClick = startClick, enabled = !updating, modifier = Modifier.weight(1f)) {
                             Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                             Text(stringResource(R.string.place_start))
                         }
@@ -2086,6 +2090,7 @@ fun DirectionsPanel(
             app.vela.ui.SheetFold(startComposed, { ((160f - dirH.value) / 160f).coerceIn(0f, 1f) }) {
                 Button(
                     onClick = startClick,
+                    enabled = !updating,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
                 ) {
                     Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
@@ -2334,7 +2339,7 @@ private fun PickerDialog(onConfirm: () -> Unit, onDismiss: () -> Unit, content: 
  *  via, highlighted when it's the active one. The fastest carries a "Fastest" tag; each slower
  *  alternate shows how much longer it is ("+5 min") so the choice is legible at a glance. */
 @Composable
-private fun RouteOption(r: Route, selected: Boolean, fastestEtaSeconds: Double, isFastest: Boolean, dark: Boolean, ink: Color, dim: Color, flockCount: Int = 0, onClick: () -> Unit) {
+private fun RouteOption(r: Route, selected: Boolean, fastestEtaSeconds: Double, isFastest: Boolean, dark: Boolean, ink: Color, dim: Color, tollWords: String?, flockCount: Int = 0, onClick: () -> Unit) {
     val etaSeconds = r.durationInTrafficSeconds ?: r.durationSeconds
     val eta = formatDuration(etaSeconds)
     val etaColor = trafficEtaColor(r) ?: ink
@@ -2396,7 +2401,7 @@ private fun RouteOption(r: Route, selected: Boolean, fastestEtaSeconds: Double, 
             val sub = listOfNotNull(
                 formatDistance(r.distanceMeters),
                 r.summary?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.place_via, it) },
-                routeTollText(r) ?: r.tolls?.let { stringResource(if (it == app.vela.core.model.TollNote.NO_TOLLS) R.string.route_no_tolls else R.string.route_may_have_tolls) },
+                tollWords,
                 trafficWord,
             ).joinToString("  ·  ")
             r.savedName?.let { SavedRouteChip(it, Modifier.padding(vertical = 2.dp)) }
