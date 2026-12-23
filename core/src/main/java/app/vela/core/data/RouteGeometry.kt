@@ -445,6 +445,7 @@ object RouteGeometry {
         // Steps at a node where no other road the car may take meets the route: a rename there is
         // the road's own bend ([bentRenames]).
         val curveOnly = HashSet<LatLng>()
+        val numbered = ArrayList<Pair<List<String>, List<LatLng>>>()
         val raw = (r["legs"]?.jsonArray ?: return null).flatMap { leg ->
             val steps: List<JsonObject> =
                 leg.jsonObject["steps"]?.jsonArray?.map { it.jsonObject } ?: emptyList()
@@ -455,6 +456,9 @@ object RouteGeometry {
             steps.mapIndexedNotNull { i, s ->
                 val here = along
                 along += s["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                routeNumbers(s["ref"]?.jsonPrimitive?.contentOrNull).takeIf { it.size > 1 }?.let { all ->
+                    numbered += all to s["geometry"]?.jsonPrimitive?.contentOrNull?.let { PolylineCodec.decode(it, OSRM_PRECISION) }.orEmpty()
+                }
                 val prevRef = app.vela.core.nav.signedRefList(steps.getOrNull(i - 1)?.get("ref")?.jsonPrimitive?.contentOrNull)
                 osrmStep(s, geoms[i], prevRef, steps.getOrNull(i - 1)) { cornerAt(poly, cum, here) }
                     ?.let { m -> geoms[i]?.let { m.copy(roundabout = it) } ?: m }
@@ -502,7 +506,24 @@ object RouteGeometry {
             passLanes = r["legs"]?.jsonArray?.flatMap { leg ->
                 leg.jsonObject["steps"]?.jsonArray?.flatMap { passLanesOf(it.jsonObject) }.orEmpty()
             }.orEmpty(),
+            sharedRoads = sharedRoads(numbered),
         )
+    }
+
+    /** A router's list of route numbers ("US 34;I 180") one by one, a road's ID left out. */
+    internal fun routeNumbers(refs: String?): List<String> = app.vela.core.nav.signedRefList(refs)?.split(';').orEmpty()
+
+    /** The stretches of [pieces] (the numbers of each piece of a route and its line, in order)
+     *  that carry more than one number. Neighbors with the same numbers are one stretch. */
+    internal fun sharedRoads(pieces: List<Pair<List<String>, List<LatLng>>>): List<app.vela.core.model.SharedRoad> {
+        val out = ArrayList<Pair<List<String>, ArrayList<LatLng>>>()
+        for ((numbers, line) in pieces) {
+            if (numbers.distinct().size < 2 || line.size < 2) continue
+            val prev = out.lastOrNull()
+            if (prev != null && prev.first == numbers && prev.second.last() == line.first()) prev.second += line.subList(1, line.size)
+            else out += numbers to ArrayList(line)
+        }
+        return out.map { (numbers, line) -> app.vela.core.model.SharedRoad(line, numbers) }
     }
 
     /**

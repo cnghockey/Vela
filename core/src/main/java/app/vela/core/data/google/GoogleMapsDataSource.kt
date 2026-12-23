@@ -2673,6 +2673,7 @@ class GoogleMapsDataSource @Inject constructor(
             offline = true,
             source = legs.firstOrNull()?.source ?: RouteSource.UNKNOWN,
             limitSpans = limitSpans,
+            sharedRoads = legs.flatMap { it.sharedRoads },
         )
     }
 

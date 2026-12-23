@@ -1,6 +1,7 @@
 package app.vela.core.data
 
 import app.vela.core.model.Route
+import app.vela.core.nav.RouteProjection
 import java.text.Normalizer
 
 /** Whether the road an event names is the road a route is on. */
@@ -58,16 +59,31 @@ object RoadNames {
         return if (true in each) true else if (null in each) null else false
     }
 
-    /** The name and the number of the road [route] is on, by the meters along its line. */
+    /** A number whose road is the numbered one itself, and not its business or alternate line. */
+    private val PLAIN = Regex("(?:[A-Z]{1,3}[ -]?)?\\d{1,4}[A-Z]?(?: (?:North|South|East|West))?")
+
+    /** The name and the number of the road [route] is on, by the meters along its line. Where the
+     *  road has more numbers ([Route.sharedRoads]), the number is all of them ("US 34;I 180"). */
     fun along(route: Route, lineMeters: Double): (Double) -> Pair<String?, String?> {
         val turns = route.legs.flatMap { it.maneuvers }
         val starts = turns.runningFold(0.0) { at, m -> at + m.distanceMeters }
         // The steps' own lengths and the line's differ a little; the error grows over a long route.
         val scale = if (lineMeters > 0 && starts.last() > 0) starts.last() / lineMeters else 1.0
+        val shared = route.sharedRoads.map { it to RouteProjection.cumulative(it.line) }
+        val cum = if (shared.isEmpty()) DoubleArray(0) else RouteProjection.cumulative(route.polyline)
+        fun allNumbers(m: Double, name: String?, ref: String?): String? {
+            if (shared.isEmpty() || (name == null && ref == null)) return ref
+            val p = RouteProjection.pointAt(route.polyline, cum, m)
+            // The route is on that road, and not only over or beside it, when its own number is one of those.
+            val more = shared.filter { (s, _) -> s.numbers.any { it == ref || same(it, name, ref) == true } }
+                .filter { (s, along) -> RouteProjection.alongMeters(s.line, along, p) != null }
+                .flatMap { (s, _) -> s.numbers }.filter { PLAIN.matches(it) }
+            return (listOfNotNull(ref) + more).distinct().joinToString(";").ifEmpty { null }
+        }
         return { m ->
             val at = m * scale
             val i = turns.indices.lastOrNull { starts[it] <= at }
-            if (i == null) null to null else turns[i].roadAt(at - starts[i])
+            if (i == null) null to null else turns[i].roadAt(at - starts[i]).let { (name, ref) -> name to allNumbers(m, name, ref) }
         }
     }
 }

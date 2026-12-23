@@ -348,6 +348,7 @@ class ObfRouteEngine(private val obfRootOf: () -> File) : RouteEngine {
         // Each segment's first and last index in [poly] with its limit, turned into meters along
         // the line below, so the spans are measured the way the drive measures progress.
         val segLimits = ArrayList<Triple<Int, Int, Double>>()
+        val numbered = ArrayList<Pair<List<String>, List<LatLng>>>()
         for (seg in segments) {
             val obj = seg.`object`
             val step = if (seg.startPointIndex <= seg.endPointIndex) 1 else -1
@@ -358,6 +359,7 @@ class ObfRouteEngine(private val obfRootOf: () -> File) : RouteEngine {
                 if (i == seg.endPointIndex) break
                 i += step
             }
+            numbered += RouteGeometry.routeNumbers(runCatching { obj.getRef(null, false, step > 0) }.getOrNull()?.replace(',', ';')) to poly.subList(first, poly.size).toList()
             runCatching { obfKmh(obj, step > 0) }.getOrNull()?.let { segLimits.add(Triple(first, poly.size - 1, it)) }
         }
         val limitSpans = run {
@@ -416,6 +418,7 @@ class ObfRouteEngine(private val obfRootOf: () -> File) : RouteEngine {
             durationInTrafficSeconds = null, // offline: no live traffic
             summary = folded.asReversed().firstNotNullOfOrNull { it.road },
             limitSpans = app.vela.core.nav.LimitDrops.merge(limitSpans),
+            sharedRoads = RouteGeometry.sharedRoads(numbered),
         )
     }
 

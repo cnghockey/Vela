@@ -800,6 +800,7 @@ object ValhallaRouter {
         if (legs.isEmpty()) return null
         val polyline = ArrayList<LatLng>()
         val raw = ArrayList<Maneuver>()
+        val numbered = ArrayList<Pair<List<String>, List<LatLng>>>()
         legs.forEachIndexed { li, leg ->
             val shape = leg["shape"]?.jsonPrimitive?.contentOrNull?.let { PolylineCodec.decode(it, PRECISION) } ?: return null
             if (shape.size < 2) return null
@@ -842,6 +843,9 @@ object ValhallaRouter {
                     check.road(stated, beginAt, (m["length"]?.jsonPrimitive?.doubleOrNull ?: 0.0) * 1000.0)
                         .also { check.tally[if (it == null) 2 else if (it == stated) 0 else 1]++ } else stated
                 val ref = statedRef?.takeIf { road == stated }
+                val span = (m["begin_shape_index"]?.jsonPrimitive?.intOrNull ?: 0) to (m["end_shape_index"]?.jsonPrimitive?.intOrNull ?: 0)
+                if (span.first in 0 until span.second && span.second < shape.size)
+                    numbered += names.filter { ROUTE_NUMBER.containsMatchIn(it) } to shape.subList(span.first, span.second + 1)
                 // The sign at a ramp or exit: its number, and where it says it goes (the route
                 // numbers first, then the towns, the open router's "I 5 North: Redding" form).
                 val sign = m["sign"]?.jsonObject
@@ -952,6 +956,7 @@ object ValhallaRouter {
             durationSeconds = dur,
             durationInTrafficSeconds = null,
             summary = maneuvers.filter { it.road != null }.maxByOrNull { it.distanceMeters }?.road,
+            sharedRoads = RouteGeometry.sharedRoads(numbered),
         )
     }
 

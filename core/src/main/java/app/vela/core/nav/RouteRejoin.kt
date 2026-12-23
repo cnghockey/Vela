@@ -80,6 +80,7 @@ object RouteRejoin {
             googleLegSides = old.googleLegSides,
             diverges = head.diverges + old.diverges,
             passLanes = head.passLanes + old.passLanes,
+            sharedRoads = head.sharedRoads + old.sharedRoads,
             made = "$MADE${headSteps.size - 1}",
         )
     }

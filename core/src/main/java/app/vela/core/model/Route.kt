@@ -116,6 +116,11 @@ data class Diverge(val at: LatLng, val left: Boolean, val freeway: Boolean = tru
  *  (`GoogleKeepFill`). */
 data class PassLanes(val at: LatLng, val lanes: List<Lane>)
 
+/** A stretch with more than one route number ("US 34;I 180"): its [line], and its [numbers] in the
+ *  order the router lists them. A step's own [Maneuver.ref] is the first one, which the shield and
+ *  the voice give; an agency may file its road works under any of them (`RoadNames.along`). */
+data class SharedRoad(val line: List<LatLng>, val numbers: List<String>)
+
 /** One of Google's steps: its point ([at]), the street it goes onto ([road], as Google writes it,
  *  "E 8th St"), the side it turns ([left]; null when the step does not say), what its words say it
  *  does ([kind]; null for a plain turn or none), and whether they keep the road it is on
@@ -486,6 +491,10 @@ data class Route(
      *  gives none. A keep of Google's put in at such a junction takes its lanes
      *  (`GoogleKeepFill`). */
     val passLanes: List<PassLanes> = emptyList(),
+    /** The stretches along [polyline] that carry more than one route number ([SharedRoad]), from
+     *  the router the steps come from. Read by `RoadNames.along` alone: what a step shows and says
+     *  is its first number, as before. */
+    val sharedRoads: List<SharedRoad> = emptyList(),
 ) {
     val hasLiveTraffic: Boolean get() = durationInTrafficSeconds != null
 

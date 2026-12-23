@@ -615,6 +615,7 @@ object HybridRoute {
             // The open route's freeway diverges; NavEngine keeps the ones on Google's line.
             diverges = open.diverges,
             passLanes = open.passLanes,
+            sharedRoads = open.sharedRoads,
         )
     }
 
