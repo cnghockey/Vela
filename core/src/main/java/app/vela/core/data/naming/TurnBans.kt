@@ -275,6 +275,7 @@ object TurnBans {
             durationSeconds = route.durationSeconds + extraS,
             durationInTrafficSeconds = route.durationInTrafficSeconds?.plus(extraS),
             trafficSpans = spans,
+            clock = route.clock?.spliced(aM, bM, extraM, extraS, cum.last()),
         )
     }
 

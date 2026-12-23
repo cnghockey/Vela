@@ -457,7 +457,9 @@ Google's line ends, at the entrance, when that is within 400 m of the pin.
 ### Stops
 
 Google is asked for the trip through the stops: `DirectionsPb.withWaypoints` adds one waypoint
-group per stop between the origin and the destination. The open router is routed through the
+group per stop between the origin and the destination. A stop that is a Google place is asked for
+as the place, as a destination is, and the route calls at its entrance. By its pin, a gas station
+on a corner was reached the long way round, by the road behind it. The open router is routed through the
 stops at the same time. A trip with stops gets one route, because neither router returns
 alternates for one.
 

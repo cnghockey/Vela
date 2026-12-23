@@ -2582,7 +2582,7 @@ object NavEngine {
         if (cut != null && cutSum > 0.0) {
             var at = 0.0
             val marks = cut.dropLast(1).map { leg -> at += leg.distanceMeters * total / cutSum; at }
-            if (stops.indices.all { i -> RouteProjection.pointAt(route.polyline, cum, marks[i]).distanceTo(stops[i]) <= app.vela.core.data.RouteGeometry.STOP_ON_LINE_M }) {
+            if (stops.indices.all { i -> RouteProjection.pointAt(route.polyline, cum, marks[i]).distanceTo(stops[i]) <= app.vela.core.data.DestinationPlaces.reachM(stops[i]) }) {
                 return marks
             }
         }

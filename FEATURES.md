@@ -154,7 +154,7 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   names, lanes and exits come from open data. With Google off the route comes from open routers,
   and keeps off farm tracks.
 - A route to a Google place ends at the place's entrance, as Google routes to it, instead of on
-  the road nearest its pin. So do a resumed drive and a drive to a search result on the car
+  the road nearest its pin, and a stop on the way is reached at its entrance too. So do a resumed drive and a drive to a search result on the car
   screen.
 - A turn on Google's route that OpenStreetMap bans, and both open routers refuse, is replaced by
   the legal way round when that costs under 1.5 km. A dearer one is kept with "This turn may not

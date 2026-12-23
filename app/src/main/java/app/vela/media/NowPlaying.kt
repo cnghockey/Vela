@@ -1,8 +1,10 @@
 package app.vela.media
 
+import android.app.Activity
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadata
@@ -17,6 +19,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationManagerCompat
+import app.vela.core.diag.TripLines
 import app.vela.core.media.MediaControls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +53,7 @@ object NowPlaying {
 
     private const val KEY = "media_controls"
     private const val KEY_JUMPS = "media_controls_jumps"
+    private const val OPEN_CHECK_MS = 1_500L
     private val main = Handler(Looper.getMainLooper())
     private var manager: MediaSessionManager? = null
     private var component: ComponentName? = null
@@ -139,26 +143,53 @@ object NowPlaying {
         c.transportControls.setPlaybackSpeed(MediaControls.nextSpeed(c.playbackState?.playbackSpeed ?: 1f))
     }
 
-    /** Opens the player's own screen, as a tap on the phone's media controls does. */
-    @Suppress("DEPRECATION") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED, for Android 14 and 15
+    /**
+     * Opens the player's own screen, as a tap on the phone's media controls does: the screen its
+     * session names, else its app's start screen. Android can take the first and show nothing, so
+     * when Vela is still in front [OPEN_CHECK_MS] later the app is started too. Each step is noted
+     * in the recorded drive, without the player's name: a tap that opened nothing (a drive of
+     * 2026-12-22) left no trace of why.
+     */
     fun open(context: Context) {
-        val c = current ?: return
-        val pi = c.sessionActivity
-        if (pi != null) {
-            // From Android 14 a pending intent another app made starts its screen only when the
-            // visible app that sends it says so.
-            val options = if (Build.VERSION.SDK_INT >= 34) {
-                ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
-                    if (Build.VERSION.SDK_INT >= 36) ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
-                    else ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
-                ).toBundle()
-            } else null
-            if (runCatching { pi.send(context, 0, null, null, null, null, options) }.isSuccess) return
-        }
-        context.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
-            runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
+        val c = current ?: return note("tap, no player")
+        if (!sendSession(context, c)) return startApp(context, c.packageName)
+        note("tap, the player's screen asked for")
+        main.postDelayed({
+            if (inFront(context)) startApp(context, c.packageName, "nothing opened, ")
+        }, OPEN_CHECK_MS)
     }
+
+    /** Sends the session's own screen; false when it names none or it has been taken back. */
+    @Suppress("DEPRECATION") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED, for Android 14 and 15
+    private fun sendSession(context: Context, c: MediaController): Boolean {
+        val pi = c.sessionActivity ?: return false
+        // From Android 14 a pending intent another app made starts its screen only when the
+        // visible app that sends it says so.
+        val options = if (Build.VERSION.SDK_INT >= 34) {
+            ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                if (Build.VERSION.SDK_INT >= 36) ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                else ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+            ).toBundle()
+        } else null
+        return runCatching { pi.send(context, 0, null, null, null, null, options) }.isSuccess
+    }
+
+    private fun startApp(context: Context, pkg: String, before: String = "tap, ") {
+        val start = context.packageManager.getLaunchIntentForPackage(pkg)
+            ?: return note("${before}the player's app shows no start screen")
+        val failed = runCatching { context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.exceptionOrNull()
+        note(before + (failed?.let { "the player's app refused: ${it.javaClass.simpleName}" } ?: "the player's app started"))
+        if (failed == null) main.postDelayed({ if (inFront(context)) note("the player's app did not come up") }, OPEN_CHECK_MS)
+    }
+
+    /** Whether Vela's own screen still has the focus: false behind the player and in the small window. */
+    private fun inFront(context: Context): Boolean {
+        var c: Context? = context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        return (c as? Activity)?.hasWindowFocus() == true
+    }
+
+    private fun note(what: String) = TripLines.add("K", "media strip: $what")
 
     private fun attach(app: Context) {
         if (manager != null) return

@@ -81,6 +81,19 @@
              an app before it installs or updates it. From Android 16 QPR2 the platform's own
              answer needs this entry too. -->
         <package android:name="com.google.android.verifier" />
+        <!-- The drive's media strip (NowPlaying, SPEC 10.2) opens the player it shows. A player whose
+             session names no screen of its own is opened by its app's start screen, which Android
+             hides from an app that does not say it looks for players. Players only, by the three
+             ways one says what it is; no other app is named to Vela. -->
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+        <intent>
+            <action android:name="androidx.media3.session.MediaSessionService" />
+        </intent>
     </queries>
 
     <application

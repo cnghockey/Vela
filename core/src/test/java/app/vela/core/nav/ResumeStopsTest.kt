@@ -16,6 +16,19 @@ class ResumeStopsTest {
         assertEquals(stops, ResumeStops.decode(ResumeStops.encode(stops)))
     }
 
+    @Test fun `a stop that is a place is that place again after the restart`() {
+        val at = LatLng(38.5601, -121.7401)
+        app.vela.core.data.DestinationPlaces.clear()
+        app.vela.core.data.DestinationPlaces.remember(at, "Gas station, 1 Covell Blvd, Davis", "0x5:0x6")
+        val saved = ResumeStops.encode(listOf(NavSession.NavStop(at, "Gas station"), NavSession.NavStop(LatLng(38.5816, -121.4944), "Sacramento")))
+        app.vela.core.data.DestinationPlaces.clear() // the process died
+        val stops = ResumeStops.decode(saved)
+        assertEquals("0x5:0x6", app.vela.core.data.DestinationPlaces.at(stops[0].location)?.featureId)
+        assertEquals("Gas station, 1 Covell Blvd, Davis", app.vela.core.data.DestinationPlaces.at(stops[0].location)?.text)
+        assertEquals(null, app.vela.core.data.DestinationPlaces.at(stops[1].location))
+        app.vela.core.data.DestinationPlaces.clear()
+    }
+
     @Test fun `none, or an unreadable record, is no stops`() {
         assertTrue(ResumeStops.decode(ResumeStops.encode(emptyList())).isEmpty())
         assertTrue(ResumeStops.decode(null).isEmpty())

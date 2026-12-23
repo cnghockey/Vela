@@ -224,6 +224,62 @@ data class LegTime(
     val trafficSeconds: Double?,
 )
 
+/**
+ * A route's running clock: at [meters] along it, [seconds] have gone, both rising. It says where a
+ * trip's time is spent: a town street with its stops and lights takes its own minutes, which the
+ * trip's average speed would give to the highway before it. The meters are the router's own;
+ * every reading takes the length of the line it is asked for and scales onto it.
+ */
+class RouteClock(private val meters: DoubleArray, private val seconds: DoubleArray) {
+    val lengthM: Double get() = meters.last()
+    val totalS: Double get() = seconds.last()
+
+    /** Seconds gone at [m] of the clock's own meters, straight between two points. */
+    private fun at(m: Double): Double {
+        if (m <= meters.first()) return seconds.first()
+        if (m >= meters.last()) return seconds.last()
+        val i = meters.binarySearch(m).let { if (it >= 0) it else -it - 1 }
+        val gap = meters[i] - meters[i - 1]
+        return if (gap <= 0.0) seconds[i] else seconds[i - 1] + (seconds[i] - seconds[i - 1]) * (m - meters[i - 1]) / gap
+    }
+
+    /** The part of the whole time spent from [fromM] to [toM] of a line [lineM] meters long. */
+    fun share(fromM: Double, toM: Double, lineM: Double): Double {
+        val k = lengthM / lineM
+        return (at(toM * k) - at(fromM * k)) / (totalS - seconds.first())
+    }
+
+    /** The clock of the piece from [fromM] to [toM] of a line [lineM] meters long, from zero and in
+     *  that line's meters. Null when no time passes on it. */
+    fun slice(fromM: Double, toM: Double, lineM: Double): RouteClock? {
+        if (lineM <= 0.0) return null
+        val k = lengthM / lineM
+        val a = (fromM * k).coerceIn(0.0, lengthM)
+        val b = (toM * k).coerceIn(a, lengthM)
+        val s0 = at(a)
+        if (b <= a || at(b) <= s0) return null
+        val inner = meters.indices.filter { meters[it] > a && meters[it] < b }
+        return RouteClock(
+            doubleArrayOf(0.0) + inner.map { (meters[it] - a) / k } + (b - a) / k,
+            doubleArrayOf(0.0) + inner.map { seconds[it] - s0 } + (at(b) - s0),
+        )
+    }
+
+    /** The clock with its line from [aM] to [bM] replaced by a piece [extraM] longer and [extraS]
+     *  slower: what is after the splice moves on by both. */
+    fun spliced(aM: Double, bM: Double, extraM: Double, extraS: Double, lineM: Double): RouteClock {
+        val k = lengthM / lineM
+        val a = aM * k
+        val b = bM * k
+        val before = meters.indices.filter { meters[it] < a }
+        val after = meters.indices.filter { meters[it] > b }
+        return RouteClock(
+            before.map { meters[it] }.toDoubleArray() + a + (b + extraM * k) + after.map { meters[it] + extraM * k },
+            before.map { seconds[it] }.toDoubleArray() + at(a) + (at(b) + extraS) + after.map { seconds[it] + extraS },
+        )
+    }
+}
+
 /** One live-traffic congestion span along the route. [level] is Google's
  *  congestion grade (1 = moderate, 2 = heavy, 3+ = severe); free-flowing stretches
  *  are NOT listed (they're the gaps). [startMeters]..[startMeters]+[lengthMeters]
@@ -285,6 +341,9 @@ enum class RouteSource {
     /** A route read back from a trip file that predates the source field. */
     UNKNOWN,
 }
+
+/** A route's clock is its own when their lengths differ by no more than this share. */
+private const val CLOCK_FIT = 0.03
 
 private val PLAIN_TURNS = setOf(
     ManeuverType.TURN_LEFT, ManeuverType.TURN_RIGHT, ManeuverType.SLIGHT_LEFT, ManeuverType.SLIGHT_RIGHT,
@@ -383,6 +442,10 @@ data class Route(
      *  (`NavEngine.legSecondsBeyond`). Empty for a direct trip and for a route whose router gave
      *  no per-leg times. */
     val legTimes: List<LegTime> = emptyList(),
+    /** Google's running clock along [polyline] ([RouteClock]), read by `DirectionsParser`. Where a
+     *  route's steps are put on Google's line, each step takes its own share of the time from it
+     *  ([timeShare]). Null for every other router, on foot and by bicycle. */
+    val clock: RouteClock? = null,
     /** Google's exits along [polyline], each at the point Google puts it, with its number and
      *  signs (read by `DirectionsParser`). The steps of a route named from the map tiles take
      *  them, since the tiles carry neither (`LineNamer`). Empty for every other router. */
@@ -404,6 +467,10 @@ data class Route(
      *  where the reply lacks the leg's end block. The arrival says Google's side
      *  (`NavEngine.withArrivalSide`). Empty for every other router. */
     val googleLegSides: List<String?> = emptyList(),
+    /** The point of [polyline] where each of Google's legs ends (read by `DirectionsParser`), null
+     *  where its reply gives none. A stop asked for as a place is there, at its entrance, and not
+     *  at its pin (`DestinationPlaces.stopEnds`). Empty for every other router. */
+    val googleLegEnds: List<LatLng?> = emptyList(),
     /** The posted limits along [polyline], when the router read them from its own data (the
      *  on-device obf router). Empty for every other source: the drive samples those ahead of the
      *  car instead ([app.vela.core.nav.LimitDrops.sample]). */
@@ -453,6 +520,15 @@ data class Route(
             val hi = typicalHighSeconds ?: return null
             return if (hi - lo >= 30.0) lo to hi else null
         }
+
+    /** The part of the trip's time spent from [fromM] to [toM] of its line, [lineM] meters long:
+     *  from its [clock], else by length alone. By length too when the clock is another line's: its
+     *  length is not this route's. */
+    fun timeShare(fromM: Double, toM: Double, lineM: Double): Double {
+        if (lineM <= 0.0) return 0.0
+        val c = clock?.takeIf { kotlin.math.abs(it.lengthM - distanceMeters) <= distanceMeters * CLOCK_FIT }
+        return c?.share(fromM, toM, lineM) ?: ((toM - fromM) / lineM)
+    }
 
     /** How much slower the live, traffic-aware time is than the typical time
      *  (1.0 = no traffic; 1.4 = 40% slower). Null when no live traffic is known —

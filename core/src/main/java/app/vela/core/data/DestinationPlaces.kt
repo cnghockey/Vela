@@ -1,10 +1,11 @@
 package app.vela.core.data
 
 import app.vela.core.model.LatLng
+import app.vela.core.model.Place
 import app.vela.core.model.distanceTo
 
 /**
- * The Google place a route's destination point stands for, when it is one. Google's own page asks
+ * The Google place a route's destination or stop stands for, when it is one. Google's own page asks
  * for a place by its text and feature id, and the route then ends at the place's own entrance point.
  * Asked for the bare point, it ends on the road nearest the pin, which for a large store can be the
  * road behind the building. Kept by point, so a reroute or a recheck to the same point (NavSession
@@ -15,7 +16,8 @@ object DestinationPlaces {
 
     /** A point within this of a remembered one is that place. */
     private const val SAME_POINT_M = 2.0
-    private const val MAX_KEPT = 16
+    /** A trip has ten stops at most, and each place looked at as a stop during a drive is one more. */
+    private const val MAX_KEPT = 64
 
     private val refs = ArrayList<Pair<LatLng, Ref>>()
 
@@ -36,6 +38,9 @@ object DestinationPlaces {
         remember(at, listOfNotNull(name, address).filter { it.isNotBlank() }.joinToString(", "), fid)
     }
 
+    /** [rememberPlace] for each of a trip's [stops], or a place about to become one. */
+    fun rememberStops(stops: List<Place>) = stops.forEach { rememberPlace(it.location, it.name, it.address, it.featureId) }
+
     @Synchronized fun clear() = refs.clear()
 
     /** Google's end of a place route this far from the pin or less is the place's entrance. */
@@ -52,4 +57,18 @@ object DestinationPlaces {
         val end = line?.lastOrNull() ?: return destination
         return if (end.distanceTo(destination) <= END_MAX_M) end else destination
     }
+
+    /**
+     * Where Google's route through [stops] calls at each of them: for a stop asked for as a place,
+     * the end of its leg ([legEnds], `Route.googleLegEnds`), which is the place's entrance and can
+     * be on another road than the pin; for a bare point, the point.
+     */
+    fun stopEnds(legEnds: List<LatLng?>, stops: List<LatLng>): List<LatLng> {
+        if (legEnds.size != stops.size + 1) return stops
+        return stops.mapIndexed { i, s -> legEnds[i]?.takeIf { at(s) != null && it.distanceTo(s) <= END_MAX_M } ?: s }
+    }
+
+    /** How far from [stop] a route that calls at it may end its leg: a place's entrance can be
+     *  farther from its pin than a road is. */
+    fun reachM(stop: LatLng): Double = if (at(stop) != null) END_MAX_M else RouteGeometry.STOP_ON_LINE_M
 }

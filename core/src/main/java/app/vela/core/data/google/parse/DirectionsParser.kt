@@ -13,6 +13,7 @@ import app.vela.core.model.LegTime
 import app.vela.core.model.Maneuver
 import app.vela.core.model.ManeuverType
 import app.vela.core.model.Route
+import app.vela.core.model.RouteClock
 import app.vela.core.model.RouteLeg
 import app.vela.core.model.TollNote
 import app.vela.core.model.TrafficSpan
@@ -116,6 +117,7 @@ object DirectionsParser {
             durationInTrafficSeconds = trafficDur,
             summary = summary.atPath(P, "summaryText", 1).str(),
             trafficSpans = parseTrafficSpans(route, P),
+            clock = runCatching { clock(route.atPath(P, "clock", 3, 0)) }.getOrNull(),
             typicalLowSeconds = typicalLow,
             typicalHighSeconds = typicalHigh,
             exitSigns = runCatching { exitSigns(route) }.getOrDefault(emptyList()),
@@ -123,6 +125,7 @@ object DirectionsParser {
             stepHeads = runCatching { stepHeads(route) }.getOrDefault(emptyList()),
             stepPoints = runCatching { stepPoints(route) }.getOrDefault(emptyList()),
             googleLegSides = runCatching { legSides(route, P) }.getOrDefault(emptyList()),
+            googleLegEnds = runCatching { legEnds(route, P) }.getOrDefault(emptyList()),
             tolls = if (runCatching { tolled(summary.atPath(P, "advisories", 9)) }.getOrDefault(false)) TollNote.MAY_HAVE_TOLLS else null,
         )
     }
@@ -140,6 +143,22 @@ object DirectionsParser {
             else -> emptySequence()
         }
         return strings(advisories).any { "/advisory/" in it && "toll" in it.substringAfterLast('/').lowercase() }
+    }
+
+    /**
+     * Google's running clock along the route: `route[3][0]` is a list of `[meters so far, seconds
+     * so far, null, flag, km/h]`, a point about every 70 m, with the traffic in the seconds (the
+     * last one is the trip's in-traffic time). Read 2026-12-23 on drives in nine cities; a bicycle
+     * route has null there. Null when it is missing, or either column ever goes back: a moved
+     * field must read as no clock, not as a wrong one.
+     */
+    internal fun clock(node: JsonElement?): RouteClock? {
+        val pts = node.arr() ?: return null
+        if (pts.size < 2) return null
+        val m = DoubleArray(pts.size) { pts[it].at(0).dbl() ?: return null }
+        val s = DoubleArray(pts.size) { pts[it].at(1).dbl() ?: return null }
+        for (i in 1 until pts.size) if (m[i] < m[i - 1] || s[i] < s[i - 1]) return null
+        return if (m.last() > m.first() && s.last() > s.first()) RouteClock(m, s) else null
     }
 
     /** Per-segment live traffic: `route[3][5][0]` is a list of `[level, startMeters,
@@ -460,6 +479,11 @@ object DirectionsParser {
                 else -> ""
             }
         }.orEmpty()
+
+    /** The point of the route where each leg of [route] ends, in order (`[4][2][1][0]`), null
+     *  where the reply gives none. For a stop asked for as a place it is the place's entrance. */
+    internal fun legEnds(route: JsonElement, P: Map<String, List<Int>> = Calibration.DEFAULT_DIRECTIONS_PATHS): List<LatLng?> =
+        route.atPath(P, "legs", 1).arr()?.map { leg -> coord(leg.atPath(P, "legEnd", 4).atPath(P, "legEndPoint", 2, 1, 0)) }.orEmpty()
 
     internal fun stepPoints(route: JsonElement): List<LatLng> =
         ArrayList<LatLng>().also { out ->

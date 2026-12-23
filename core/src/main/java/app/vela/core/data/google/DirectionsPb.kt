@@ -43,11 +43,16 @@ object DirectionsPb {
     /** [template] with its destination group asked as [place] ([DEFAULT_PLACE_GROUP]). A template
      *  without the destination group, or a place group without the point, is left alone. */
     internal fun withPlace(template: String, place: app.vela.core.data.DestinationPlaces.Ref?, placeGroup: String): String {
-        if (place == null || "{DLAT}" !in placeGroup || "{DLNG}" !in placeGroup) return template
+        val group = placeGroupOf(place, placeGroup) ?: return template
         val m = DEST_GROUP.findAll(template).lastOrNull() ?: return template
-        val group = placeGroup.replace("{DTEXT}", pbText(place.text)).replace("{DFID}", pbText(place.featureId))
         return template.replaceRange(m.range, group)
     }
+
+    /** [placeGroup] for [place], its point still to be filled in; null when there is no place or
+     *  the group has no point. */
+    private fun placeGroupOf(place: app.vela.core.data.DestinationPlaces.Ref?, placeGroup: String): String? =
+        if (place == null || "{DLAT}" !in placeGroup || "{DLNG}" !in placeGroup) null
+        else placeGroup.replace("{DTEXT}", pbText(place.text)).replace("{DFID}", pbText(place.featureId))
 
     fun build(
         origin: LatLng,
@@ -58,6 +63,7 @@ object DirectionsPb {
         avoidHighways: Boolean = false,
         avoidFerries: Boolean = false,
         waypoints: List<LatLng> = emptyList(),
+        waypointPlaces: List<app.vela.core.data.DestinationPlaces.Ref?> = emptyList(),
         place: app.vela.core.data.DestinationPlaces.Ref? = null,
         placeGroup: String = DEFAULT_PLACE_GROUP,
     ): String {
@@ -69,7 +75,7 @@ object DirectionsPb {
         }
         val drive = mode == TravelMode.DRIVE
         val fitted = RequestShape.fitDirections(template, listOf(origin) + waypoints + destination)
-        return BrowserViewport.apply(withPlace(withWaypoints(withAvoid(fitted, avoidTolls && drive, avoidHighways && drive, avoidFerries && drive), waypoints), place, placeGroup))
+        return BrowserViewport.apply(withPlace(withWaypoints(withAvoid(fitted, avoidTolls && drive, avoidHighways && drive, avoidFerries && drive), waypoints, waypointPlaces, placeGroup), place, placeGroup))
             .replace("{OLAT}", origin.lat.toString())
             .replace("{OLNG}", origin.lng.toString())
             .replace("{DLAT}", destination.lat.toString())
@@ -106,6 +112,11 @@ object DirectionsPb {
      *  with stops was routed through them by the open router and Google's DIRECT answer only
      *  calibrated the speed (issue #600 is what made that visible).
      *
+     *  A stop that is a Google place is asked for as the place, as the destination is
+     *  ([DEFAULT_PLACE_GROUP]). Asked for by its pin, a gas station on a corner (2026-12-23) was
+     *  reached by the road behind it: 3,339 m and 391 s against 2,827 m and 314 s for the place,
+     *  a left turn off the road the car was already on.
+     *
      *  A recalibrated template without the two placeholder groups makes this a no-op ([waypointsSupported]),
      *  and the caller must then treat Google's answer as the direct trip it is. */
     fun waypointsSupported(template: String): Boolean = DEST_GROUP.containsMatchIn(template)
@@ -114,12 +125,20 @@ object DirectionsPb {
     // brace bare, which java.util.regex accepts and Android's ICU regex REJECTS - the object's
     // static init threw, every later call saw "Rejecting re-init on previously-failed class", and
     // Google directions were dead on the device while every JVM test passed (2026-09-21).
-    private val DEST_GROUP = Regex(Regex.escape("!1m4!3m2!3d{DLAT}!4d{DLNG}!6e2"))
+    private const val BARE_GROUP = "!1m4!3m2!3d{DLAT}!4d{DLNG}!6e2"
+    private val DEST_GROUP = Regex(Regex.escape(BARE_GROUP))
 
-    internal fun withWaypoints(template: String, waypoints: List<LatLng>): String {
+    internal fun withWaypoints(
+        template: String,
+        waypoints: List<LatLng>,
+        places: List<app.vela.core.data.DestinationPlaces.Ref?> = emptyList(),
+        placeGroup: String = DEFAULT_PLACE_GROUP,
+    ): String {
         if (waypoints.isEmpty()) return template
         val m = DEST_GROUP.find(template) ?: return template
-        val groups = waypoints.joinToString("") { "!1m4!3m2!3d${it.lat}!4d${it.lng}!6e2" }
+        val groups = waypoints.mapIndexed { i, p ->
+            (placeGroupOf(places.getOrNull(i), placeGroup) ?: BARE_GROUP).replace("{DLAT}", p.lat.toString()).replace("{DLNG}", p.lng.toString())
+        }.joinToString("")
         return template.substring(0, m.range.first) + groups + template.substring(m.range.first)
     }
 

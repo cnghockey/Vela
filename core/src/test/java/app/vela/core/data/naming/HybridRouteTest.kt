@@ -129,6 +129,22 @@ class HybridRouteTest {
         assertEquals(out.maneuvers, app.vela.core.data.RouteGeometry.stayOnForks(out.maneuvers))
     }
 
+    @Test fun theStepsTakeTheirTimeFromGooglesClock() {
+        // 3,330 m of highway in 110 s, then 1,110 m of town in 340 s. By length the town got 112 s,
+        // and a stop 900 m off read "1 min" for a drive of four (2026-12-23).
+        val clock = app.vela.core.model.RouteClock(doubleArrayOf(0.0, 3375.0, 4500.0), doubleArrayOf(0.0, 110.0, 450.0))
+        val g = route(openLine, emptyList(), RouteSource.GOOGLE_NAMED)
+        val timed = HybridRoute.stitch(g.copy(clock = clock), open, emptyList())!!
+        assertEquals(listOf(110.0, 340.0, 0.0), timed.maneuvers.map { it.durationSeconds }.map { Math.round(it).toDouble() })
+        assertEquals("the steps still add up to the trip", 450.0, timed.maneuvers.sumOf { it.durationSeconds }, 1e-6)
+        // What is left 900 m before the end, on the live time (500 s for the trip's 450).
+        val total = app.vela.core.nav.RouteProjection.cumulative(openLine).last()
+        val left = app.vela.core.nav.NavEngine.secondsBeyond(timed, total - 900.0)
+        assertEquals(340.0 * 900.0 / 1110.0 * 500.0 / 450.0, left, 10.0)
+        val byLength = app.vela.core.nav.NavEngine.secondsBeyond(HybridRoute.stitch(g, open, emptyList())!!, total - 900.0)
+        assertEquals(100.0, byLength, 5.0)
+    }
+
     @Test fun stitchKeepsTheOpenTurnsOutsideAndTheNamedTurnsInside() {
         val s = HybridRoute.stretches(googleLine, openLine).single()
         val len = s.toM - s.fromM

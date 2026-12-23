@@ -536,6 +536,8 @@ them one at a time.
 | `start`, `end` | `summary[7][3][2]`, `summary[7][3][3]` | `[_, _, lat, lng]` |
 | `summaryText` | `summary[1]` | |
 | `spans` | `route[3][5][0]` | `[level, startMeters, lengthMeters]`, congested stretches only |
+| `clock` | `route[3][0]` | the running clock: `[meters so far, seconds so far, null, flag, km/h]` about every 70 m, traffic in it; null for a bicycle (`DirectionsParser.clock`, `Route.clock`) |
+| `legEndPoint` | `legEnd[2][1][0]` | the point of the route where a leg ends, `[_, _, lat, lng]`; a place's entrance (`DirectionsParser.legEnds`, `Route.googleLegEnds`) |
 | `legEnd`, `legEndSide` | `leg[4]`, `legEnd[3][0][15]` | a leg's end block, its address first, and in it the code of the destination's side: 1 left, 2 right, beside "Destination will be on the left" in the reply's language. A block with no side has null at `[3]` (`DirectionsParser.legSides`, `Route.googleLegSides`; 4.6, Guidance). The live health probe's `directions-arrive-side` asks a Davis fixture trip and fails when no route carries a side |
 | `advisories` | `summary[9]` | the route's notes, each `[1, text, ..., [_, _, _, _, [[iconUrl, ...], ...]]]`; null with none. A note whose icon is `.../directions/advisory/svg/toll2.svg` ("This route has tolls.") sets `Route.tolls` `MAY_HAVE_TOLLS` (`DirectionsParser.tolled`, read by the icon so any language works). The live health probe's `directions-tolls` asks a Wilmington, DE to Baltimore trip and fails when no route carries it |
 
@@ -564,7 +566,7 @@ apply to driving and sit in the `!6m` feature block: inside its `!2m` submessage
 highways and `!2b1` avoids tolls, and `!7b1` avoids ferries as a direct child of the outer
 block. `DirectionsPb.withAvoid` places them by pattern and fixes the `m` group counts, so a
 recalibrated template still works. A stop is one more `!1m4!3m2!3d<lat>!4d<lng>!6e2` group
-before the destination's (`withWaypoints`).
+before the destination's (`withWaypoints`), or the place group below when it is a Google place.
 
 A destination that is a Google place is asked for the way Google's web client asks:
 `!1m6!1s<text>!2s<feature id>!3m2!3d<lat>!4d<lng>!6e0` in place of the destination's bare-point
@@ -573,12 +575,22 @@ text escaped as `*21` and `*2A`. The text is the place's name and address. Googl
 ends at the place's own entrance point instead of the road nearest the pin. On twelve Davis and
 Sacramento stores the end moved by 0 to 123 m. `MapViewModel.route`, and the car's route
 preview for a search or nearby result (`RoutePreviewCarScreen`), record the place by its point
-(`DestinationPlaces.rememberPlace`, 16 kept, a point within 2 m is the same), so a reroute or a
+(`DestinationPlaces.rememberPlace`, 64 kept, a point within 2 m is the same), so a reroute or a
 recheck to that point asks for the place too. A car destination from the saved places, the
 recents or a navigation intent carries no feature id and is asked for as a point. An open-router snap through Google's course (the via-snap,
 the stops snap and `nameRoute`) ends where Google's line ends, not at the pin, when that end is
 within `DestinationPlaces.END_MAX_M` (400 m) of it (`DestinationPlaces.routeEnd`).
 `VelaDirections` logs how far Google's line and each returned route end from the pin.
+
+A stop that is a Google place is asked for the same way, in planning, when it is added or moved
+during a drive, when its detour is priced and after a resume (`DestinationPlaces.rememberStops`;
+`ResumeStops` keeps the text and id). Asked for by its pin, a gas station on a corner was reached
+by the road behind it: 3,338 m and 326 s against 2,827 m and 255 s for the place (2026-12-23).
+Google's reply gives the point where each leg ends (`leg[4][2][1][0]`, `Route.googleLegEnds`,
+calibration `legEndPoint`), which for such a stop is the entrance. Google's line is judged, cut
+and snapped at that point and not at the pin (`DestinationPlaces.stopEnds`, within `END_MAX_M`),
+and the drive takes the end of the leg as the stop up to the same distance from the pin
+(`reachM`). The open router is still routed through the pin.
 
 Not reachable without a key or a login. Each was probed and settled:
 
@@ -3841,6 +3853,15 @@ At 12 m a car gets 42 m and 84 m. `OFF_ROUTE_M` (40 m) and `FAR_OFF_M` (90 m) ar
   (`chainedBands` 0 and 1), only the line on arriving. A language whose `thenAfter` adds nothing
   (Dutch, Swedish and Japanese have no "then") says the turn alone, and the destination keeps its
   approach line.
+- A step on Google's line takes its time from Google's running clock (`Route.clock`, read by
+  `DirectionsParser.clock` from `route[3][0]`, calibration `clock`: `[meters so far, seconds so
+  far, ...]` about every 70 m, live traffic in the seconds, on every drive checked in nine cities
+  and null for a bicycle). `Route.timeShare` gives a stretch its share of the clock, which
+  `HybridRoute.stitch` and `LineNamer` multiply by the trip's typical time, so the steps still add
+  up to it. `StopLegs.googleLegs` cuts the clock at the stops and `TurnBans.splice` moves it with a
+  way round. With no clock, or one whose length is more than 3% off the route's, a step gets its
+  share by length, the trip's average speed. That was the rule before: a stop 900 m off through
+  town at the end of a highway leg read "1 min" and took four (2026-12-22).
 - ETA sums the remaining step durations, the current leg pro-rated, times the route's traffic
   ratio, then times `etaScale`. It is never remaining distance over average speed, unless the
   steps carry under 70% of the route's duration. So every fold of one step into another (a
@@ -11078,7 +11099,12 @@ driving mode it is hidden with it.
   duration when the session gives one (`MediaControls.jumpTarget`). Without `ACTION_SEEK_TO`, as
   on a live stream, previous and next stay. A tap
   on the title sends the session's activity intent (from Android 14 with the sender's background
-  start allowed), else the app's launcher intent. `MediaListener` reads no notification. With the
+  start allowed), else the app's launcher intent. When Vela still has the focus 1.5 s after the
+  first (`OPEN_CHECK_MS`), Android showed nothing and the launcher intent goes too. Each step is a
+  `K` line of the trip file ("media strip: ..."), with no app's name. A player whose session names
+  no screen (NewPipe) has only the launcher intent, which Android 11 and later hide unless the
+  manifest's `<queries>` covers the app: it does for apps that take `MEDIA_BUTTON` or offer a
+  `MediaBrowserService` or a Media3 `MediaSessionService`, so players only. `MediaListener` reads no notification. With the
   switch off it asks Android to unbind it (`requestUnbind`), so Vela is not kept running for it,
   and turning the switch on asks to bind it again (`requestRebind`). With the switch on and no
   access, Settings says so and has a button to Android's notification access page. The car
@@ -11612,7 +11638,7 @@ car does not gray Vela out while in gear.
   `com.google.android.gms` with `FLAG_SYSTEM` is a stock phone, without it sandboxed, absent none.
   Both packages are in the manifest's `<queries>` whether the switch is on or off: from Android 11
   the package manager hides an undeclared package, and the check would read both as absent. The
-  `<queries>` entries let Vela see whether those two apps are installed and nothing else.
+  two entries let Vela see whether those two apps are installed and nothing else.
 - With the switch on, the page, top to bottom: with sandboxed Play, a note that Android Auto will
   not list Vela. On GrapheneOS, Google's Android Auto lists only apps installed from the Play Store
   ([GrapheneOS usage guide](https://grapheneos.org/usage#android-auto)). It checks the install

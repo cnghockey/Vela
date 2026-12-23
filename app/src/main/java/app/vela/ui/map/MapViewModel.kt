@@ -7563,6 +7563,7 @@ class MapViewModel @Inject constructor(
      *  the new list from where you are; the chooser's list becomes the remaining stops, so
      *  ending nav back into the panel shows the trip as it stands. */
     fun applyStops(stops: List<Place>) {
+        app.vela.core.data.DestinationPlaces.rememberStops(stops)
         if (_state.value.navigating) {
             val loc = _state.value.myLocation
             val remaining = navSession.remainingStops()
@@ -7702,8 +7703,9 @@ class MapViewModel @Inject constructor(
         val baseline = s.nav.remainingDuration
         if (baseline <= 0.0) return
         navTapDetourJob = viewModelScope.launch {
-            // The candidate goes last, where addStopDuringNav puts it: the figure has to price the
-            // drive the button would actually build.
+            // The candidate goes last, where addStopDuringNav puts it, and is asked for as the same
+            // place: the figure has to price the drive the button would actually build.
+            app.vela.core.data.DestinationPlaces.rememberStops(listOf(p))
             val stops = nav.navRemainingStops().map { it.location } + p.location
             val route = withTimeoutOrNull(NAV_DETOUR_TIMEOUT_MS) {
                 runCatching {
@@ -8026,6 +8028,7 @@ class MapViewModel @Inject constructor(
         (if (s.directionsReversed) s.directionsOrigin else s.selected)?.let { p ->
             app.vela.core.data.DestinationPlaces.rememberPlace(dest, p.name, p.address, p.featureId)
         }
+        app.vela.core.data.DestinationPlaces.rememberStops(s.directionsWaypoints)
         // Stops are ALWAYS stored in travel order (swapDirections physically reverses the list), so no
         // per-call reversal here — display, reorder arrows and routing all agree on one order.
         val stops = s.directionsWaypoints.map { it.location }

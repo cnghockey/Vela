@@ -517,7 +517,7 @@ object LineNamer {
 
         // 5. Maneuvers, with the renames between them.
         val dur = route.durationSeconds.takeIf { it > 0 } ?: 0.0
-        fun share(fromM: Double, toM: Double) = if (total > 0) dur * (toM - fromM) / total else 0.0
+        fun share(fromM: Double, toM: Double) = dur * route.timeShare(fromM, toM, total)
         val renameAt = ArrayList<Pair<Double, NameRun>>()
         for (i in 1 until s.size) {
             val r = runName[i] ?: continue

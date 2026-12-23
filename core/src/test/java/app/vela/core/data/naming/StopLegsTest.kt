@@ -73,6 +73,22 @@ class StopLegsTest {
         assertEquals(200.0, legs[1].trafficSpans[0].lengthMeters, 5.0)
     }
 
+    @Test fun `each leg takes its own piece of google's clock`() {
+        // 2 km of highway in 80 s, then 1 km of town streets in 220 s; the stop is 500 m into town.
+        val g = Route(
+            east(0.0, 3000.0), emptyList(), 3000.0, 300.0, 300.0,
+            clock = app.vela.core.model.RouteClock(doubleArrayOf(0.0, 1000.0, 2000.0, 3000.0), doubleArrayOf(0.0, 40.0, 80.0, 300.0)),
+            source = RouteSource.GOOGLE_NAMED,
+        )
+        val legs = StopLegs.googleLegs(g, listOf(2500.0))
+        val clock = legs[0].clock!!
+        assertEquals(legs[0].distanceMeters, clock.lengthM, 0.01)
+        assertEquals(190.0, clock.totalS, 1.0)
+        // The town's 500 m of a 2,500 m leg are 110 of its 190 s, not a fifth of them.
+        assertEquals(110.0 / 190.0, legs[0].timeShare(2000.0, 2500.0, legs[0].distanceMeters), 0.02)
+        assertEquals(110.0, legs[1].clock!!.totalS, 1.0)
+    }
+
     private fun m(type: ManeuverType, e: Double, len: Double, road: String?, renames: List<RoadRename> = emptyList()) =
         Maneuver(type, "$type $road", pt(e), len, len / 10, road = road, renames = renames)
 

@@ -1,5 +1,6 @@
 package app.vela.core.nav
 
+import app.vela.core.data.DestinationPlaces
 import app.vela.core.model.LatLng
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -16,7 +17,9 @@ import kotlinx.serialization.json.put
 /**
  * The stops a drive still has ahead, kept with the drive's resume record so a drive resumed after
  * its process died goes on through them: the visible ones and the silent points of a saved route
- * or a camera detour ([NavSession.NavStop.silent]). A JSON array of `{lat, lng, label, silent}`.
+ * or a camera detour ([NavSession.NavStop.silent]). A JSON array of `{lat, lng, label, silent}`,
+ * with the Google place a stop stands for ([DestinationPlaces]) as `text` and `fid`: reading the
+ * record remembers it again, so the resumed drive goes to the same entrance.
  */
 object ResumeStops {
     fun encode(stops: List<NavSession.NavStop>): String = buildJsonArray {
@@ -25,6 +28,7 @@ object ResumeStops {
                 put("lat", s.location.lat); put("lng", s.location.lng)
                 put("label", s.label)
                 if (s.silent) put("silent", true)
+                DestinationPlaces.at(s.location)?.let { put("text", it.text); put("fid", it.featureId) }
             })
         }
     }.toString()
@@ -37,8 +41,10 @@ object ResumeStops {
             val o = e as? JsonObject ?: return@mapNotNull null
             val lat = o["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
             val lng = o["lng"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val at = LatLng(lat, lng)
+            DestinationPlaces.remember(at, o["text"]?.jsonPrimitive?.contentOrNull.orEmpty(), o["fid"]?.jsonPrimitive?.contentOrNull.orEmpty())
             NavSession.NavStop(
-                LatLng(lat, lng),
+                at,
                 o["label"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 silent = o["silent"]?.jsonPrimitive?.booleanOrNull == true,
             )

@@ -22,11 +22,39 @@ class DirectionsPlaceTest {
         val ref = DestinationPlaces.Ref("Target, 4601 2nd St, Davis, CA 95618", "0x80852bc9ab269187:0x4df403f6b25b049c")
         val pb = DirectionsPb.build(davis, store, TravelMode.DRIVE, place = ref)
         assertTrue(pb, pb.startsWith("!1m4!3m2!3d38.5449!4d-121.7405!6e2!1m6!1sTarget, 4601 2nd St, Davis, CA 95618!2s0x80852bc9ab269187:0x4df403f6b25b049c!3m2!3d38.5542886!4d-121.6997428!6e0!3m12"))
-        // A stop stays a bare point before it.
+        // A stop that is no known place stays a bare point before it.
         val via = DirectionsPb.build(davis, store, TravelMode.DRIVE, waypoints = listOf(woodland), place = ref)
         assertTrue(via, "!6e2!1m4!3m2!3d38.6785!4d-121.7733!6e2!1m6!1sTarget" in via)
         // No place: the bare point, as before.
         assertTrue(DirectionsPb.build(davis, store, TravelMode.DRIVE).startsWith("!1m4!3m2!3d38.5449!4d-121.7405!6e2!1m4!3m2!3d38.5542886!4d-121.6997428!6e2!3m12"))
+    }
+
+    @Test fun `a stop that is a place is asked for as the place, in trip order`() {
+        val gas = LatLng(38.5601, -121.7401)
+        val ref = DestinationPlaces.Ref("Gas station, 1 Covell Blvd, Davis", "0x5:0x6")
+        val pb = DirectionsPb.build(davis, store, TravelMode.DRIVE, waypoints = listOf(gas, woodland), waypointPlaces = listOf(ref, null))
+        assertTrue(
+            pb,
+            pb.startsWith(
+                "!1m4!3m2!3d38.5449!4d-121.7405!6e2!1m6!1sGas station, 1 Covell Blvd, Davis!2s0x5:0x6!3m2!3d38.5601!4d-121.7401!6e0" +
+                    "!1m4!3m2!3d38.6785!4d-121.7733!6e2!1m4!3m2!3d38.5542886!4d-121.6997428!6e2!3m12",
+            ),
+        )
+    }
+
+    @Test fun `a trip's stops are remembered as places, and the route calls at their entrances`() {
+        fun place(at: LatLng, fid: String?) = app.vela.core.model.Place(id = "x", name = "Gas station", location = at, featureId = fid)
+        DestinationPlaces.rememberStops(listOf(place(store, "0x1:0x2"), place(woodland, null)))
+        assertEquals("Gas station", DestinationPlaces.at(store)?.text)
+        assertNull(DestinationPlaces.at(woodland))
+        val entrance = LatLng(store.lat - 0.0012, store.lng) // 130 m south of the pin
+        val beside = LatLng(woodland.lat, woodland.lng + 0.0002)
+        val stops = listOf(store, woodland)
+        assertEquals("the place's entrance, the bare point's pin", listOf(entrance, woodland), DestinationPlaces.stopEnds(listOf(entrance, beside, davis), stops))
+        assertEquals("another number of legs says nothing", stops, DestinationPlaces.stopEnds(listOf(entrance, davis), stops))
+        val far = LatLng(store.lat - 0.01, store.lng) // 1.1 km off: not this place's entrance
+        assertEquals(stops, DestinationPlaces.stopEnds(listOf(far, null, davis), stops))
+        assertTrue(DestinationPlaces.reachM(store) > DestinationPlaces.reachM(woodland))
     }
 
     @Test fun `a separator in the text is escaped`() {

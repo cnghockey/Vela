@@ -118,6 +118,7 @@ object StopLegs {
                     val to = minOf((s.startMeters + s.lengthMeters) * k, b)
                     if (to - from < 1.0) null else TrafficSpan(s.level, from - a, to - from)
                 },
+                clock = google.clock?.slice(a, b, total),
                 legTimes = emptyList(),
                 exitSigns = on(google.exitSigns, exitsAt, a, b),
                 stepNames = on(google.stepNames, namesAt, a, b),

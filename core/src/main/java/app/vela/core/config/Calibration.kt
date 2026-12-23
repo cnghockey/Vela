@@ -371,12 +371,17 @@ data class Calibration(
             "end" to listOf(7, 3, 3),
             "summaryText" to listOf(1),
             "spans" to listOf(3, 5, 0),
+            // The route's running clock: [meters so far, seconds so far, ...] about every 70 m,
+            // the traffic in it (DirectionsParser.clock).
+            "clock" to listOf(3, 0),
             // The summary's notes ("This route has tolls."), each with its icon (DirectionsParser.tolls).
             "advisories" to listOf(9),
             // A leg's end block (its address first) and, inside it, the code of the destination's
             // side: 1 left, 2 right (DirectionsParser.legSides).
             "legEnd" to listOf(4),
             "legEndSide" to listOf(3, 0, 15),
+            // The point of the route where the leg ends, in the same block (DirectionsParser.legEnds).
+            "legEndPoint" to listOf(2, 1, 0),
         )
 
         const val DEFAULT_SUGGEST_ENDPOINT = "https://www.google.com/s?tbm=map&gs_ri=maps&suggest=p&authuser=0&hl=en&gl=us"

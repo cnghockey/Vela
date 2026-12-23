@@ -1310,14 +1310,16 @@ class GoogleMapsDataSource @Inject constructor(
                 // THE GUARD: Google's line has to pass every stop, or the reply is the direct trip
                 // (a template without the waypoint groups, or a drift) and gets the old direct-trip
                 // handling, never adopted as if it called at the stops.
-                val gHonors = g?.takeIf { it.polyline.size >= 5 && RouteGeometry.stopsOnLine(it.polyline, waypoints) }
+                // A stop asked for as a place is where Google's leg ends, at its entrance.
+                val gCalls = if (g == null) waypoints else app.vela.core.data.DestinationPlaces.stopEnds(g.googleLegEnds, waypoints)
+                val gHonors = g?.takeIf { it.polyline.size >= 5 && RouteGeometry.stopsOnLine(it.polyline, gCalls) }
                 // A REROUTE THROUGH STOPS GOES THE WAY THE CAR IS GOING, as one without does: Google
                 // is asked with no heading, so its route through the stops can begin back the way the
                 // car came. Judged up to the first stop (a stop off the road is driven to and back
                 // from), it is set aside for the open router's, asked with the heading, when that one
                 // turns the car round less and costs little more (RouteGeometry.forwardChoice); its
                 // clock still times the open route.
-                val toFirstStop = { r: Route -> app.vela.core.nav.NavEngine.stopMarks(r, waypoints.take(1))[0] ?: r.distanceMeters }
+                val toFirstStop = { r: Route -> app.vela.core.nav.NavEngine.stopMarks(r, (if (r === g) gCalls else waypoints).take(1))[0] ?: r.distanceMeters }
                 val stopsBack: (Route) -> Boolean = { r ->
                     val m = toFirstStop(r)
                     turnsNow(r) || RouteGeometry.goesBack(r.polyline, behind) || RouteGeometry.doublesBack(r.polyline, m) || RouteGeometry.loopsBack(r, m)
@@ -1341,19 +1343,19 @@ class GoogleMapsDataSource @Inject constructor(
                 // GOOGLE'S LINE, LEG BY LEG: the route the single-destination path builds, for each
                 // leg between stops. Null keeps the open router's route through the stops below.
                 val onGoogleLine = if (mode == TravelMode.DRIVE && via != null && gStops != null && DirectionsDials.stopsGoogleLine())
-                    stopsOnGoogleLine(gStops, via, waypoints, mode, urgent, departBearingDeg, viaEdgesD) else null
+                    stopsOnGoogleLine(gStops, via, waypoints, gCalls, mode, urgent, departBearingDeg, viaEdgesD) else null
                 var result = when {
                     onGoogleLine != null -> { honoredByGoogle = true; listOf(onGoogleLine) }
                     via != null && gStops != null -> {
                         divergentStops = offGoogle(via, gStops)
                         var snapped: Route? = null
                         if (divergentStops && (!urgent || avoidWantedHere)) {
-                            val pts = RouteGeometry.sampleViasThrough(gStops.polyline, waypoints)
+                            val pts = RouteGeometry.sampleViasThrough(gStops.polyline, gCalls)
                             if (pts != null) {
                                 val all = listOf(origin) + pts + app.vela.core.data.DestinationPlaces.routeEnd(gStops.polyline, destination)
                                 // The real stops' positions in the via list: exempt from the strict
                                 // snap-distance refusal (a stop in a lot is a stop, not an appendix).
-                                val loose = all.indices.filter { i -> i in 1 until all.lastIndex && waypoints.any { it == all[i] } }.toSet()
+                                val loose = all.indices.filter { i -> i in 1 until all.lastIndex && gCalls.any { it == all[i] } }.toSet()
                                 snapped = RouteGeometry.routeVia(
                                     http, all, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg,
                                     strictVias = true, looseVias = loose, tries = tries, callTimeoutMs = osrmTryMs, budget = budget,
@@ -2233,13 +2235,14 @@ class GoogleMapsDataSource @Inject constructor(
     /**
      * A trip with stops on Google's line ([app.vela.core.data.naming.StopLegs]): [g], Google's
      * route through [stops], and [via], the open router's through the same stops, are cut at each
-     * stop; each leg is built as a single-destination route is ([hybridOn], with the turn-ban
-     * check first), all legs at once; and the legs are joined with one RouteLeg each. Null when a
-     * stop cannot be found on either line or a leg cannot be built: the open router's route
-     * through the stops stands.
+     * stop ([gCalls] says where Google's calls at them, `DestinationPlaces.stopEnds`); each leg
+     * is built as a single-destination route is ([hybridOn], with the turn-ban check first), all
+     * legs at once; and the legs are joined with one RouteLeg each. Null when a stop cannot be
+     * found on either line or a leg cannot be built: the open router's route through the stops
+     * stands.
      */
     private suspend fun stopsOnGoogleLine(
-        g: Route, via: Route, stops: List<LatLng>, mode: TravelMode, urgent: Boolean, departBearingDeg: Double?,
+        g: Route, via: Route, stops: List<LatLng>, gCalls: List<LatLng>, mode: TravelMode, urgent: Boolean, departBearingDeg: Double?,
         viaEdgesD: kotlinx.coroutines.Deferred<List<app.vela.core.data.ValhallaRouter.Edge>?>?,
     ): Route? = coroutineScope {
         val t0 = System.currentTimeMillis()
@@ -2248,7 +2251,7 @@ class GoogleMapsDataSource @Inject constructor(
             runCatching { android.util.Log.i("VelaDirections", "stops on google line: no, $why") }
             return null
         }
-        val gCuts = legsOf.cuts(g.polyline, stops, g.legTimes.map { it.distanceMeters }) ?: return@coroutineScope no("a stop is not on google's line")
+        val gCuts = legsOf.cuts(g.polyline, gCalls, g.legTimes.map { it.distanceMeters }) ?: return@coroutineScope no("a stop is not on google's line")
         val oCuts = legsOf.cuts(via.polyline, stops) ?: return@coroutineScope no("a stop is not on the open route")
         val gLegs = legsOf.googleLegs(g, gCuts)
         val oLegs = legsOf.openLegs(via, oCuts, gLegs) ?: return@coroutineScope no("the open route's steps do not fit its line")
@@ -2868,6 +2871,7 @@ class GoogleMapsDataSource @Inject constructor(
         val cal = calibration.current()
         val pb = DirectionsPb.build(
             origin, destination, mode, cal.directionsPb, avoidTolls, avoidHighways, avoidFerries, waypoints,
+            waypointPlaces = waypoints.map { app.vela.core.data.DestinationPlaces.at(it) },
             place = app.vela.core.data.DestinationPlaces.at(destination), placeGroup = cal.directionsPlaceGroup,
         )
         val url = "${cal.directionsEndpoint}&pb=${pb.enc()}"

@@ -902,6 +902,7 @@ internal class NavController(
     fun addStopDuringNav(p: Place) {
         val loc = _state.value.myLocation ?: return
         warnClosingForAddedStop(p)
+        app.vela.core.data.DestinationPlaces.rememberStops(listOf(p))
         navSession.addStop(app.vela.core.nav.NavSession.NavStop(p.location, p.name), loc, atEnd = true)
         _state.update {
             it.copy(

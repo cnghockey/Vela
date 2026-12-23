@@ -579,7 +579,7 @@ object HybridRoute {
             x.man.copy(
                 location = if (x.man.type == ManeuverType.ARRIVE) g.last() else if (k == 0) g.first() else x.man.location,
                 distanceMeters = len,
-                durationSeconds = if (total > 0.0) dur * len / total else 0.0,
+                durationSeconds = dur * google.timeShare(from, from + len, total),
                 // A name change the open router placed farther along its own leg than this leg now
                 // runs is dropped; a carried one inside this leg is added.
                 renames = withCarried(x.man, len, carried.filter { it.first >= from && it.first < from + len }.map { (at, r) -> r.copy(atMeters = at - from) }),
