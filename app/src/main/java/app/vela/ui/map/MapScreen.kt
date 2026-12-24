@@ -1112,8 +1112,11 @@ fun MapScreen(
             }
         }
     }
+    // A closed road on the route chosen comes first: the toll question is about the route that is driven.
+    val closedRoad = state.closedRoad?.takeIf { state.directionsOpen && !state.navigating && it.line != null && it.line === state.activeRoute?.polyline }
+    if (closedRoad != null) app.vela.ui.nav.ClosedRoadDialog(closedRoad, vm::answerClosedRoad)
     // The first time a toll depends on the driver's E-ZPass or transponder, ask which they have.
-    if (state.directionsOpen && !state.navigating) {
+    else if (state.directionsOpen && !state.navigating) {
         app.vela.ui.place.TollQuestionGate(state.routes, state.travelMode, state.avoidTolls, starting = vm::autoStartPending)
     }
     if (showPreciseNeeded) {
@@ -2478,7 +2481,8 @@ fun MapScreen(
         // keeps every card off. Notices and the update offer stay bare-map only.
         val downloadsOk = !searchOpen
         val fasterOffer = state.navigating && state.fasterRoute != null
-        if (state.status != null || fasterOffer ||
+        val closedAhead = state.closedRoad?.takeIf { state.navigating && it.line == null }
+        if (state.status != null || fasterOffer || closedAhead != null ||
             (bareMap && (state.notices.isNotEmpty() || state.updateInfo != null)) ||
             (downloadsOk && (downloadingVoiceId != null || state.asrDownloadPct != null || downloadingRegion || state.areaDownloadPct != null))
         ) {
@@ -2503,6 +2507,7 @@ fun MapScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                closedAhead?.let { app.vela.ui.nav.ClosedRoadCard(it, Modifier.clearOfSideNavBar(), vm::answerClosedRoad) }
                 if (fasterOffer) {
                     FasterRouteCard(
                         savingSeconds = state.fasterSavingSeconds,

@@ -279,6 +279,8 @@ data class MapUiState(
     val routesUpdating: Boolean = false,
     // The last request ended with no route at all, so the chooser says so instead of searching on.
     val noRouteFound: Boolean = false,
+    /** The closed road on the route that the driver is asked about, on the route screen or on the drive. */
+    val closedRoad: ClosedRoad? = null,
     val directionsReversed: Boolean = false, // route from the place back to you
     val directionsOrigin: Place? = null,     // custom "From" (null = your live location)
     val pickingOrigin: Boolean = false,      // the next search pick sets the origin, not a destination
@@ -569,6 +571,8 @@ class MapViewModel @Inject constructor(
     val regionDates: StateFlow<Map<String, Int>> = _regionDates.asStateFlow()
 
     private var destination: LatLng? = null
+    /** Where the routes on screen start. */
+    private var tripOrigin: LatLng? = null
     /** How good the fix the last directions started from was, in meters, for the drive's start
      *  ([app.vela.core.nav.PoorStart]): infinite for a gray dot, null for a chosen start or a
      *  simulated position. Set by [route]. */
@@ -688,6 +692,13 @@ class MapViewModel @Inject constructor(
      *  collector below adds to it. */
     private var routeLatin: Map<String, String> = emptyMap()
 
+    // Closed roads on the route chosen, and the question about them (SPEC 4.3). Above init, whose collector asks.
+    private val closedRoads = ClosedRoads(appContext, http)
+    private var closedRoadJob: Job? = null
+
+    /** The closed roads the trip on screen has a way around for. */
+    private var closuresAvoided: Set<String> = emptySet()
+
     init {
         // The route on screen brings its Latin names, in the preview as on the drive, so the step
         // list, the card and the prepared opener show and say them from the start.
@@ -706,6 +717,15 @@ class MapViewModel @Inject constructor(
                 .collectLatest { r ->
                     if (r != null) { kotlinx.coroutines.delay(1500); runCatching { navSession.prepareStart(r, app.vela.ui.Units.imperial.value) } }
                 }
+        }
+        // A closed road on the route chosen: ask before the drive if the trip should go around it.
+        viewModelScope.launch {
+            _state.map { s ->
+                s.activeRoute?.takeIf {
+                    s.directionsOpen && !s.navigating && !s.replaying && !s.arrived && s.travelMode == TravelMode.DRIVE &&
+                        !s.routesUpdating && !it.provisional
+                }
+            }.distinctUntilChanged { a, b -> a?.polyline === b?.polyline }.collectLatest { r -> if (r != null) askClosedRoad(r) }
         }
         // The zap wallet collects what other drivers sent: a little after the start, then at the
         // end of each drive.
@@ -8022,6 +8042,7 @@ class MapViewModel @Inject constructor(
         val origin = (if (s.directionsReversed) place else fromPoint) ?: return
         val dest = (if (s.directionsReversed) fromPoint else place) ?: return
         destination = dest
+        tripOrigin = origin
         // A route from the live location keeps how good that fix was: a drive started on a route
         // planned from a poor fix waits for a good one before it speaks (PoorStart).
         routeOriginAccM = when {
@@ -8460,10 +8481,96 @@ class MapViewModel @Inject constructor(
         savedRoutesJob?.cancel()
         noTollJob?.cancel()
         namingJob?.cancel()
+        closedRoadJob?.cancel()
+        closuresAvoided = emptySet()
         noTollAnswer = null
         firstLookUp = false
         pickedByHand = false
         invalidateCameraPlan()
+    }
+
+    /** Ask about the first closed road on [route] that the driver has not answered yet. A one-tap
+     *  Start is on its way to the drive, which asks. */
+    private suspend fun askClosedRoad(route: Route) {
+        if (!app.vela.ui.RoadEventAlert.works.value || app.vela.core.data.LowDataMode.enabled || autoStartPending() || !ClosedRoads.asksOn(route)) return
+        val events = closedRoads.load(route)
+        val closed = withContext(Dispatchers.Default) { ClosedRoads.on(route, events, tripTimeMs(), tripStops(route)) }
+        val keys = closed.map { app.vela.core.data.ClosureDetour.key(it) }
+        // Picked again with the way around beside it: that is the answer.
+        keys.filter { it in closuresAvoided }.forEach(closedRoads::keep)
+        val ask = closed.getOrNull(keys.indexOfFirst { it !in ClosedRoads.kept })
+        android.util.Log.i("VelaClosedRoad", "${closed.size} closed on the route, ask=${ask != null}")
+        if (ask != null) {
+            awaitRouteWork() // the camera pass may still put another route first
+            while (firstLookUp) kotlinx.coroutines.delay(200)
+        }
+        _state.update { it.copy(closedRoad = ask?.let { c -> ClosedRoad(c, route.polyline) }) }
+    }
+
+    /** When the trip on screen is driven: the time chosen for it, else now. */
+    private fun tripTimeMs(): Long = _state.value.let { s -> s.directionsTimeEpochSec?.takeIf { s.directionsTimeMode != 0 }?.times(1000) } ?: System.currentTimeMillis()
+
+    /** The points [route] goes through between its ends: the driver's stops, and what holds a detour. */
+    private fun tripStops(route: Route): List<LatLng> = route.detourPlan.ifEmpty { _state.value.directionsWaypoints.map { it.location } }
+
+    /** The answer to [MapUiState.closedRoad]; null when the question was left without one. */
+    fun answerClosedRoad(around: Boolean?) {
+        val s = _state.value
+        val ask = s.closedRoad ?: return
+        _state.update { it.copy(closedRoad = null) }
+        if (s.navigating) { nav.answerClosedRoad(ask, around); return }
+        val route = s.activeRoute?.takeIf { it.polyline === ask.line } ?: return
+        closedRoadJob?.cancel()
+        closedRoadJob = viewModelScope.launch {
+            if (around == true) goAroundClosedRoads(route) else {
+                if (around == null) ClosedRoads.kept += ask.key else closedRoads.keep(ask.key)
+                askClosedRoad(route) // the next one, if any
+            }
+        }
+    }
+
+    /** Puts the way around [route]'s closed roads first in the list, selected. The router that can
+     *  leave a road out gives the way; the trip is then asked for again through it, for its time in
+     *  traffic, and that answer is used when it stays off the closed roads too. */
+    private suspend fun goAroundClosedRoads(route: Route) {
+        val from = tripOrigin ?: return
+        val to = destination ?: return
+        val s = _state.value
+        val stops = tripStops(route)
+        val at = tripTimeMs()
+        _state.update { it.copy(routesUpdating = true) }
+        try {
+            val events = closedRoads.load(route)
+            fun closed(r: Route) = ClosedRoads.on(r, events, at, stops).map { app.vela.core.data.ClosureDetour.key(it) }.toSet() - ClosedRoads.kept
+            val avoided = withContext(Dispatchers.Default) { closed(route) }
+            val (way, plan) = closedRoads.around(route, events, at, from, to, stops) ?: run {
+                ClosedRoads.kept += avoided
+                flashStatus(appContext.getString(R.string.closed_road_no_way), 6_000L)
+                return
+            }
+            val timed = runCatching { dataSource.directions(from, to, TravelMode.DRIVE, plan, s.avoidTolls, s.avoidHighways, s.avoidFerries) }
+                .getOrDefault(emptyList()).firstOrNull()?.let { nameIfNeeded(it) }
+            // A point that the other router reaches only by going round a block or more is no help.
+            val open = timed != null && timed.distanceMeters <= way.distanceMeters * 1.25 + 300 && withContext(Dispatchers.Default) { closed(timed).isEmpty() }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val mine = (if (open) timed!! else way).copy(detourPlan = plan)
+            val cameras = if (app.vela.data.FlockCameras.isLoaded) withContext(Dispatchers.Default) { app.vela.data.FlockCameras.along(mine.polyline).size } else null
+            val latest = _state.value
+            if (!latest.directionsOpen || latest.travelMode != TravelMode.DRIVE || latest.navigating || cameraRoutePlan.indexOfRoute(route, latest.routes) < 0) return
+            android.util.Log.i("VelaClosedRoad", "around ${avoided.size} closed road(s), ${plan.size - stops.size} via(s), timed=$open")
+            invalidateCameraPlan()
+            pickedByHand = true
+            closuresAvoided = avoided
+            _state.update {
+                it.copy(
+                    routes = listOf(mine) + it.routes, activeRoute = mine, routesUpdating = false,
+                    flockOnRoute = if (cameras != null && it.flockOnRoute.size == it.routes.size) listOf(cameras) + it.flockOnRoute else emptyList(),
+                )
+            }
+        } finally {
+            // A newer request for routes shows its own wait.
+            if (routeJob?.isActive != true) _state.update { it.copy(routesUpdating = false) }
+        }
     }
 
     private fun invalidateCameraPlan() {

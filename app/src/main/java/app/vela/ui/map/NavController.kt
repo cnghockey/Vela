@@ -270,6 +270,7 @@ internal class NavController(
                     clearRouteFlock()
                     clearRouteBridges()
                     clearRouteEvents()
+                    closuresAsked = emptyMap(); aroundJob?.cancel()
                     clearRouteReports()
                     speeding.reset()
                     clearLimitDrops()
@@ -293,7 +294,7 @@ internal class NavController(
                     if (ns.navigating && toStop != null) app.vela.ui.nav.NavLegFigures.Leg(toStop, ns.nav.remainingDistance, ns.nav.remainingDuration) else null
                 // Speak an approach warning for a camera coming up (issue #229). Cheap per tick:
                 // a scan of a short list; the projection was done once when the route landed.
-                if (ns.navigating) { maybeWarnCamera(ns); maybeWarnFlock(ns); maybeWarnSpeeding(); maybeWarnBridge(ns); maybeWarnLimitDrop(ns); maybeWarnRoadEvents(ns); maybeWarnRoadReports(ns); maybeAskRoadReport(ns) }
+                if (ns.navigating) { maybeWarnCamera(ns); maybeWarnFlock(ns); maybeWarnSpeeding(); maybeWarnBridge(ns); maybeWarnLimitDrop(ns); maybeWarnRoadEvents(ns); maybeAskClosedRoad(ns); maybeWarnRoadReports(ns); maybeAskRoadReport(ns) }
                 _state.update {
                     val route = if (ns.navigating && ns.route != null) ns.route else it.activeRoute
                     val was = it.activeRoute
@@ -1918,6 +1919,8 @@ internal class NavController(
     private fun clearRouteEvents() {
         routeEventJob?.cancel()
         routeEventKey = null; routeEvents = emptyList(); eventsAlerted = emptySet()
+        routeClosures = emptyList(); closureNotices = emptyList()
+        if (_state.value.closedRoad?.let { it.line == null } == true) _state.update { it.copy(closedRoad = null) }
     }
 
     /** Ask the agencies of every area the route enters, from its start to its end, for their files
@@ -1962,8 +1965,13 @@ internal class NavController(
                 val onRoute = withContext(Dispatchers.Default) {
                     app.vela.core.data.RoadEventAlerts.onRoute(poly, quebec.orEmpty() + others.events, System.currentTimeMillis(), roadAt)
                 }
+                val closures = withContext(Dispatchers.Default) {
+                    if (!works) emptyList()
+                    else ClosedRoads.on(route, quebec.orEmpty() + others.events, System.currentTimeMillis(), navSession.stopsAhead().map { it.location })
+                }
                 if (routeEventKey != key) return@launch
                 routeEvents = onRoute
+                routeClosures = closures; closureNotices = quebec.orEmpty() + others.events
                 val asked = sources.size + if (inQuebec) 1 else 0
                 diag.record("roadevents", "${onRoute.size} road event(s) on route", "$asked source(s), ${missed.size} missed")
                 android.util.Log.i("VelaRoadEvents", "${onRoute.size} on route from $asked source(s), missed: $missed")
@@ -1995,6 +2003,72 @@ internal class NavController(
         host.flashStatus(msg, 6000L)
         alert(msg) // a chime in Alerts only, like the camera alerts
         app.vela.car.CarBridge.toast(msg)
+    }
+
+    // Closed roads on the CURRENT route and the notices they come from, how often this drive asked
+    // about each (a reroute can lead back into one), and the search for a way around.
+    private val closedRoads = ClosedRoads(appContext, http)
+    private var routeClosures: List<app.vela.core.data.RoadEventAlerts.OnRoute> = emptyList()
+    private var closureNotices: List<app.vela.core.data.RoadEvent> = emptyList()
+    private var closuresAsked: Map<String, Int> = emptyMap()
+    private var aroundJob: kotlinx.coroutines.Job? = null
+
+    /** Ask about a closed road ahead while there is time to go around it. */
+    private fun maybeAskClosedRoad(ns: app.vela.core.nav.NavSession.State) {
+        if (routeClosures.isEmpty() || ns.route?.let(ClosedRoads::asksOn) != true) return
+        val on = app.vela.core.data.ClosureDetour
+        val shown = _state.value.closedRoad?.takeIf { it.line == null }
+        if (shown != null) {
+            // The card's clock stands still while the phone's screen is off: too late to turn, it goes.
+            val at = routeClosures.firstOrNull { on.key(it) == shown.key }?.atM
+            if (at != null && at - ns.nav.traveledM < on.ASK_MIN_M / 2) _state.update { it.copy(closedRoad = null) }
+            return
+        }
+        if (ns.paused || aroundJob?.isActive == true || _state.value.travelMode != TravelMode.DRIVE) return
+        val speed = (_state.value.mySpeed ?: 0f).toDouble()
+        val c = on.toAsk(routeClosures, ns.nav.traveledM, speed) { it in ClosedRoads.kept || (closuresAsked[it] ?: 0) >= CLOSURE_ASKS } ?: return
+        val road = ClosedRoad(c)
+        closuresAsked = closuresAsked + (road.key to (closuresAsked[road.key] ?: 0) + 1)
+        _state.update { it.copy(closedRoad = road) }
+        android.util.Log.i("VelaClosedRoad", "asked during the drive")
+        val msg = c.road?.let { appContext.getString(R.string.closed_road_ahead, it) } ?: appContext.getString(R.string.nav_road_closure_ahead)
+        // Nearer than that, the warning for every closure says it.
+        if (c.atM - ns.nav.traveledM > app.vela.core.data.RoadEventAlerts.leadM(c.kind, speed)) { alert(msg); app.vela.car.CarBridge.toast(msg) }
+    }
+
+    /** The driver's answer about [road] during a drive; none (null) keeps the route. */
+    fun answerClosedRoad(road: ClosedRoad, around: Boolean?) {
+        val route = navSession.state.value.route
+        val from = _state.value.myLocation
+        if (around == false) { closedRoads.keep(road.key); return }
+        if (around == null || route == null || from == null) { ClosedRoads.kept += road.key; return }
+        val notices = closureNotices
+        aroundJob?.cancel()
+        aroundJob = scope.launch {
+            val stops = navSession.stopsAhead()
+            val now = System.currentTimeMillis()
+            val plan = closedRoads.around(
+                route, notices, now, from, route.polyline.last(), stops.map { it.location },
+                headingDeg = _state.value.myBearing?.toDouble(), aheadOfM = navSession.state.value.nav.traveledM,
+            )?.second
+            val loc = _state.value.myLocation
+            if (!navSession.state.value.navigating || loc == null) return@launch
+            if (plan == null) {
+                ClosedRoads.kept += road.key
+                val msg = appContext.getString(R.string.closed_road_no_way)
+                host.flashStatus(msg, 6000L); alert(msg); app.vela.car.CarBridge.toast(msg)
+                return@launch
+            }
+            // A stop reached while the router worked is not a stop any more.
+            val ahead = navSession.stopsAhead()
+            val points = plan.map { p -> stops.firstOrNull { it.location == p } ?: NavSession.NavStop(p, "", silent = true) }
+                .filter { it !in stops || it in ahead }
+            android.util.Log.i("VelaClosedRoad", "around during the drive, ${plan.size - stops.size} via(s)")
+            navSession.setStops(
+                points, loc, "around a closed road, ${plan.size - stops.size} via(s)", "closure",
+                rank = { rs -> rs.sortedBy { ClosedRoads.on(it, notices, now, emptyList()).size } }, keepVias = false,
+            )
+        }
     }
 
     // Road reports from drivers on the CURRENT route (Nostr kinds 1315 and 1316, the format Roadstr
@@ -2375,6 +2449,9 @@ private const val BRIDGE_REFRESH_MS = 5 * 60_000L
 private const val EVENTS_REFRESH_MS = 10 * 60_000L
 private const val EVENTS_RETRY_MS = 60_000L
 private const val EVENTS_RETRIES = 5
+
+/** How often one drive asks about the same closed road. */
+private const val CLOSURE_ASKS = 2
 // Road reports are asked for again this often: a police report lasts hours, not days.
 private const val REPORTS_REFRESH_MS = 5 * 60_000L
 // The "Still there?" card leaves after this long with no answer.

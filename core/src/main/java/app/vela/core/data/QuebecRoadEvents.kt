@@ -41,7 +41,8 @@ enum class Schedule { ALWAYS, WEEKDAYS, WEEKEND }
  * range past 1440 runs into the next day.
  * [endsOnly]: [line] is the two ends of the stretch and not the road between them. [oneWay]: the
  * line runs the way its traffic does. [roads] are the names or numbers the data gives the road, to
- * tell it from one that crosses it or runs beside it.
+ * tell it from one that crosses it or runs beside it. [area] is the outline of the closed part, for
+ * a city that draws it: the road named in [roads] is closed inside it.
  */
 data class RoadEvent(
     val kind: RoadEventKind,
@@ -55,6 +56,7 @@ data class RoadEvent(
     val endsOnly: Boolean = false,
     val oneWay: Boolean = false,
     val roads: List<String> = emptyList(),
+    val area: List<LatLng> = emptyList(),
 )
 
 /**
@@ -276,8 +278,9 @@ object QuebecRoadEvents {
  * speed a lane change needs more room than a camera does. Each is announced once per route.
  */
 object RoadEventAlerts {
-    /** An event on the route: [atM] meters along it where it starts, [lengthM] long. */
-    data class OnRoute(val kind: RoadEventKind, val atM: Double, val lengthM: Double)
+    /** An event on the route: [atM] meters along it where it starts, [lengthM] long. [road] is the
+     *  route's own name for the road there, and [event] what the agency says. */
+    data class OnRoute(val kind: RoadEventKind, val atM: Double, val lengthM: Double, val road: String? = null, val event: RoadEvent? = null)
 
     /** Events of one kind closer than this along the route are one announcement: the ministry cuts
      *  a long work zone into several lines. */
@@ -290,6 +293,14 @@ object RoadEventAlerts {
      *  road that crosses there: under a right angle. */
     const val POINT_TOLERANCE_DEG = 75.0
 
+    /** How far outside a closed area's outline the route's line may run and still be on that road:
+     *  the outlines are as narrow as the street, and two maps draw it some meters apart. */
+    const val AREA_PAD_M = 12.0
+
+    /** A route is in a closed area when it runs along the closed road for this long. */
+    const val AREA_MIN_M = 25.0
+    private const val AREA_STEP_M = 5.0
+
     /** A work zone or a closure is announced this many seconds ahead, between these distances. */
     const val ROAD_LEAD_SECONDS = 45.0
     const val ROAD_MIN_LEAD_M = 500.0
@@ -298,7 +309,15 @@ object RoadEventAlerts {
     /** The in-force events of [events] that lie on [route] and apply to the way the route runs, in
      *  order along it. [roadAt] tells the name and the number of the road the route is on at a
      *  distance along it, for the events that name theirs. */
-    fun onRoute(route: List<LatLng>, events: List<RoadEvent>, nowMs: Long, roadAt: (Double) -> Pair<String?, String?> = { null to null }): List<OnRoute> {
+    fun onRoute(route: List<LatLng>, events: List<RoadEvent>, nowMs: Long, roadAt: (Double) -> Pair<String?, String?> = { null to null }): List<OnRoute> =
+        merge(find(route, events, nowMs, roadAt).sortedBy { it.atM })
+
+    /** The closures of [onRoute], each one alone: two closed streets 200 m apart are two, with an
+     *  open road between them. */
+    fun closures(route: List<LatLng>, events: List<RoadEvent>, nowMs: Long, roadAt: (Double) -> Pair<String?, String?>): List<OnRoute> =
+        find(route, events.filter { it.kind == RoadEventKind.CLOSURE }, nowMs, roadAt).sortedBy { it.atM }
+
+    private fun find(route: List<LatLng>, events: List<RoadEvent>, nowMs: Long, roadAt: (Double) -> Pair<String?, String?>): List<OnRoute> {
         if (route.size < 2) return emptyList()
         val routeCum = RouteProjection.cumulative(route)
         val pad = 0.001
@@ -307,8 +326,10 @@ object RoadEventAlerts {
         val found = ArrayList<OnRoute>()
         for (e in events) {
             if (e.line.isEmpty() || !QuebecRoadEvents.inForce(e, nowMs)) continue
-            if (e.line.none { it.lat in minLat..maxLat && it.lng in minLng..maxLng } && !crossesBox(e.line, minLat, maxLat, minLng, maxLng)) continue
-            val (part, cum) = stretch(route, routeCum, e.line) ?: continue
+            val place = e.area.ifEmpty { e.line }
+            if (place.none { it.lat in minLat..maxLat && it.lng in minLng..maxLng } && !crossesBox(place, minLat, maxLat, minLng, maxLng)) continue
+            val (part, cum) = stretch(route, routeCum, place) ?: continue
+            if (e.area.isNotEmpty()) { found += inArea(part, cum, e, roadAt); continue }
             val (at, end) = (if (e.endsOnly) bothEnds(part, cum, e.line) else RouteOverlap.runsAlong(part, cum, e.line)) ?: continue
             val travel = RouteProjection.bearingAt(part, cum, at)
             val point = e.kind != RoadEventKind.PHOTO_RADAR && (e.endsOnly || e.line.size == 1)
@@ -323,9 +344,44 @@ object RoadEventAlerts {
                 val unknown = e.kind != RoadEventKind.CLOSURE && (e.directions.isNotEmpty() || e.line.size > 1)
                 if (!(RoadNames.same(e.roads, name, ref) ?: unknown)) continue
             }
-            found += OnRoute(e.kind, at, end - at)
+            found += OnRoute(e.kind, at, end - at, roadAt((at + end) / 2).let { (name, ref) -> name ?: ref }, e)
         }
-        return merge(found.sortedBy { it.atM })
+        return found
+    }
+
+    /** Where [part] of a route runs along the road [e] names, inside its area. A street that crosses
+     *  the area has another name, and a road whose name is not known does not count. */
+    private fun inArea(part: List<LatLng>, cum: DoubleArray, e: RoadEvent, roadAt: (Double) -> Pair<String?, String?>): List<OnRoute> {
+        val out = ArrayList<OnRoute>()
+        var from = -1.0; var to = -1.0
+        fun close() {
+            if (from >= 0.0 && to - from >= AREA_MIN_M) out += OnRoute(e.kind, from, to - from, roadAt((from + to) / 2).let { (name, ref) -> name ?: ref }, e)
+            from = -1.0
+        }
+        var m = cum.first()
+        while (m <= cum.last()) {
+            val on = near(e.area, RouteProjection.pointAt(part, cum, m)) && roadAt(m).let { (name, ref) -> RoadNames.same(e.roads, name, ref) == true }
+            if (on) { if (from < 0.0) from = m; to = m } else close()
+            m += AREA_STEP_M
+        }
+        close()
+        return out
+    }
+
+    /** True when [p] is inside the outline [ring], or within [AREA_PAD_M] of it. */
+    internal fun near(ring: List<LatLng>, p: LatLng): Boolean {
+        val kx = 111_320.0 * kotlin.math.cos(Math.toRadians(p.lat)); val ky = 110_540.0
+        var inside = false
+        for (i in ring.indices) {
+            val a = ring[i]; val b = ring[(i + 1) % ring.size]
+            val ax = (a.lng - p.lng) * kx; val ay = (a.lat - p.lat) * ky
+            val bx = (b.lng - p.lng) * kx; val by = (b.lat - p.lat) * ky
+            if ((ay > 0) != (by > 0) && ax + (bx - ax) * (-ay) / (by - ay) > 0) inside = !inside
+            val len2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay)
+            val t = if (len2 == 0.0) 0.0 else (-(ax * (bx - ax) + ay * (by - ay)) / len2).coerceIn(0.0, 1.0)
+            if (kotlin.math.hypot(ax + (bx - ax) * t, ay + (by - ay) * t) <= AREA_PAD_M) return true
+        }
+        return inside
     }
 
     /** The part of [route] around [line], with its meters, or null when the route does not come

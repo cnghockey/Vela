@@ -141,6 +141,20 @@ class RoadEventFeedsTest {
         assertEquals(RoadEventKind.CLOSURE to listOf("Du Test"), closed.kind to closed.roads)
         assertEquals(mapOf(DayOfWeek.MONDAY to listOf(420..1020)), work.hours)
         assertEquals(LatLng(38.1, -121.0), work.line.single())
+        assertTrue("no zone file", closed.area.isEmpty())
+    }
+
+    @Test fun `a closed street in Montreal gets the outline the city drew, lane works do not`() {
+        val works = "id,duration_start_date,duration_end_date,longitude,latitude\np1,2026-03-30T20:00:00Z,2026-12-31T18:59:59Z,-121.0,38.1\n"
+        val impacts = "id_request,streetimpacttype,shortname\np1,Voie de circulation obstruée,Exemple\np1,Rue barrée,Du Test\n"
+        fun zones(id: String, type: String = "Polygon") = """{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"$type",
+            "coordinates":[[[-121.0001,38.1],[-121.0,38.1],[-121.0,38.102],[-121.0001,38.1]]]},"properties":{"id":"$id"}}]}"""
+        val (work, closed) = RoadEventFeeds.parseMontreal(works, impacts, zones("p1"))
+        assertTrue(work.area.isEmpty())
+        assertEquals(LatLng(38.1, -121.0001), closed.area.first())
+        assertEquals(4, closed.area.size)
+        for (other in listOf(zones("p2"), zones("p1", "Point"), "", "RBAC: access denied"))
+            assertEquals(other, listOf(0, 0), RoadEventFeeds.parseMontreal(works, impacts, other).map { it.area.size })
     }
 
     @Test fun `an Autobahn work zone runs the way its traffic does`() {

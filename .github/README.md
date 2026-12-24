@@ -30,6 +30,7 @@ And when a driver warns you about the police car behind the billboard, you can t
 ### 🚧 Road works, from the people who dig the holes
 
 When you start a drive, NavSTR reads the official files of the road agencies along your route: works, closures and incidents. It asks again while you drive.
+Without Google, a route can run into a closed road. Then NavSTR asks: "Go around?" It asks because a notice can say "closed" while cars drive past it every day.
 Works planned for tonight are not announced at noon, and a closed ramp is not called a closed highway. [See the list](#is-my-road-covered).
 
 ### 💵 The toll before you go

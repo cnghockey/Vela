@@ -11,4 +11,12 @@
     <string name="tunnel_beacons_heard">Last drive, good news: %1$d beacons heard (tunnels: %2$d).</string> <!-- format: %1$d beacons, %2$d tunnels -->
     <string name="tunnel_beacons_none">Last drive: no tunnel beacon. The scan works: it heard %1$d other Bluetooth devices.</string>
     <string name="tunnel_beacons_no_scan">Last drive: the Bluetooth scan heard nothing at all, so this says nothing about your tunnels. Check that Bluetooth is on.</string>
+    <string name="closed_road_title">%1$s is closed on your route. Go around?</string> <!-- format: the road's name -->
+    <string name="closed_road_title_unnamed">A road is closed on your route. Go around?</string>
+    <string name="closed_road_notice_until">The official notice runs until %1$s. Sometimes the road is open anyway.</string> <!-- format: a date -->
+    <string name="closed_road_notice">This comes from an official notice. Sometimes the road is open anyway.</string>
+    <string name="closed_road_around">Go around</string>
+    <string name="closed_road_keep">Keep this route</string>
+    <string name="closed_road_ahead">%1$s is closed ahead.</string> <!-- spoken; format: the road's name -->
+    <string name="closed_road_no_way">Could not get a way around. Your route stays the same.</string>
 </resources>

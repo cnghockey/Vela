@@ -319,8 +319,9 @@ object RoadEventFeeds {
      * not a sidewalk or a parking lane. The place is one point per permit, so an event counts only
      * on a route that drives the street the impact names.
      */
-    fun parseMontreal(works: String, impacts: String): List<RoadEvent> {
+    fun parseMontreal(works: String, impacts: String, zones: String = ""): List<RoadEvent> {
         val permits = csv(works).associateBy { it["id"].orEmpty() }
+        val outlines = outlines(zones)
         return csv(impacts).mapNotNull { r ->
             val what = r["streetimpacttype"].orEmpty().lowercase()
             val kind = when {
@@ -342,9 +343,20 @@ object RoadEventFeeds {
             RoadEvent(
                 kind, listOf(at), fromMs = iso(p["duration_start_date"].orEmpty()), untilMs = iso(p["duration_end_date"].orEmpty()),
                 roads = listOf(street), hours = week.ifEmpty { null }, zone = TORONTO,
+                // Lane works stay a point: only a closure is worth a way around.
+                area = if (kind == RoadEventKind.CLOSURE) outlines[r["id_request"]].orEmpty() else emptyList(),
             )
         }
     }
+
+    /** The outer line of each permit's zone, by the permit's id. */
+    private fun outlines(zones: String): Map<String, List<LatLng>> = root(zones)?.list("features").orEmpty().mapNotNull { el ->
+        val f = el as? JsonObject ?: return@mapNotNull null
+        val g = f.obj("geometry")?.takeIf { it.str("type") == "Polygon" } ?: return@mapNotNull null
+        val ring = (g.list("coordinates").firstOrNull() as? JsonArray).orEmpty().mapNotNull(::pair)
+        val id = f.obj("properties")?.str("id").orEmpty()
+        if (id.isEmpty() || ring.size < 4) null else id to ring
+    }.toMap()
 
     /** A CSV file with a header line, quoted fields and doubled quotes, as one map per row. */
     internal fun csv(body: String): List<Map<String, String>> {

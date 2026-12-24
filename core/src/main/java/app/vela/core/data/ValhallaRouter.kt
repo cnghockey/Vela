@@ -110,15 +110,16 @@ object ValhallaRouter {
      * in much of Europe it is closed to cars, and the mapper who left it untagged meant "a track".
      * This costing keeps off tracks unless the trip starts or ends on one. [points] are the
      * start, any stops, and the end. A reroute's [headingDeg] pins the start to the car's course,
-     * as the open router's `bearings` do. One try inside [timeoutMs]; null on any failure, and the
+     * as the open router's `bearings` do. The roads at [closed] are not used, whichever way the car
+     * goes on them ([ClosureDetour]). One try inside [timeoutMs]; null on any failure, and the
      * caller keeps the route it has.
      */
     fun driveRoute(
         http: OkHttpClient, points: List<LatLng>,
         avoidTolls: Boolean = false, avoidHighways: Boolean = false, avoidFerries: Boolean = false, timeoutMs: Long = 4_000,
-        headingDeg: Double? = null,
+        headingDeg: Double? = null, closed: List<LatLng> = emptyList(),
     ): Route? {
-        val text = driveRouteText(http, points, avoidTolls, avoidHighways, avoidFerries, timeoutMs, headingDeg) ?: return null
+        val text = driveRouteText(http, points, avoidTolls, avoidHighways, avoidFerries, timeoutMs, headingDeg, closed) ?: return null
         return runCatching { parse(text, null, car = true).firstOrNull() }.getOrNull()
     }
 
@@ -150,10 +151,10 @@ object ValhallaRouter {
     private fun driveRouteText(
         http: OkHttpClient, points: List<LatLng>,
         avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean, timeoutMs: Long,
-        headingDeg: Double? = null,
+        headingDeg: Double? = null, closed: List<LatLng> = emptyList(),
     ): String? {
         if (points.size < 2) return null
-        val body = driveRouteBody(points, avoidTolls, avoidHighways, avoidFerries, headingDeg)
+        val body = driveRouteBody(points, avoidTolls, avoidHighways, avoidFerries, headingDeg, closed)
         val req = Request.Builder()
             .url(at("route"))
             .header("User-Agent", VelaConfig.VELA_UA)
@@ -168,6 +169,7 @@ object ValhallaRouter {
     /** The request [driveRouteText] posts. The first location carries [headingDeg] when given. */
     internal fun driveRouteBody(
         points: List<LatLng>, avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean, headingDeg: Double?,
+        closed: List<LatLng> = emptyList(),
     ): String =
         buildJsonObject {
             putJsonArray("locations") {
@@ -191,6 +193,9 @@ object ValhallaRouter {
                     if (avoidHighways) put("use_highways", 0.0)
                     if (avoidFerries) put("use_ferry", 0.0)
                 }
+            }
+            if (closed.isNotEmpty()) putJsonArray("exclude_locations") {
+                closed.forEach { p -> add(buildJsonObject { put("lat", p.lat); put("lon", p.lng) }) }
             }
             put("units", "kilometers")
         }.toString()

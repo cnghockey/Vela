@@ -20,6 +20,16 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class RoadEventSourcesTest {
+    private companion object {
+        /** [RoadEventSources] keeps the first client it is given, so the tests share one. */
+        @Volatile var answer: (String) -> Pair<Int, String> = { 404 to "" }
+        val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val (code, body) = answer(chain.request().url.encodedPath)
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
+                .body(body.toResponseBody("text/plain".toMediaType())).build()
+        }).build()
+    }
+
     private fun ids(vararg p: LatLng, roadAt: (Double) -> Pair<String?, String?> = { null to null }) =
         RoadEventSources.forRoute(p.toList(), roadAt).map { it.id }.toSet()
 
@@ -85,11 +95,7 @@ class RoadEventSourcesTest {
 
     @Test fun `a source that fails keeps the file held and is named as missed`() = runBlocking {
         val calls = AtomicInteger(); var ok = true
-        val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
-            calls.incrementAndGet()
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(if (ok) 200 else 503).message("")
-                .body((if (ok) "file" else "down").toResponseBody("text/plain".toMediaType())).build()
-        }).build()
+        answer = { calls.incrementAndGet(); if (ok) 200 to "file" else 503 to "down" }
         val e = RoadEvent(RoadEventKind.WORK, listOf(LatLng(1.0, 1.0)))
         val s = RoadEventSources.Source("test-held", emptyList(), 1000L, listOf("https://a.invalid/1", "https://a.invalid/2")) {
             assertEquals(listOf("file", "file"), it); listOf(e)
@@ -102,6 +108,22 @@ class RoadEventSourcesTest {
         val later = RoadEventSources.load(http, listOf(s), nowMs = 1000)
         assertEquals(listOf(e) to listOf("test-held"), later.events to later.missed)
         assertFalse(RoadEventSources.ALL.groupBy { it.id }.any { it.value.size > 1 })
+    }
+
+    @Test fun `an extra file that does not come is read as empty and holds nothing back`() = runBlocking {
+        var down = false
+        answer = { path -> if ("extra" !in path) 200 to "file" else if (down) 503 to "" else 200 to "zones" }
+        val read = ArrayList<List<String>>()
+        fun source(id: String) = RoadEventSources.Source(id, emptyList(), 1000L, listOf("https://a.invalid/1"), extra = "https://a.invalid/extra") { read += it; emptyList() }
+        assertTrue(RoadEventSources.load(http, listOf(source("test-extra-up")), nowMs = 0).missed.isEmpty())
+        down = true
+        assertTrue(RoadEventSources.load(http, listOf(source("test-extra-down")), nowMs = 0).missed.isEmpty())
+        assertEquals(listOf(listOf("file", "zones"), listOf("file", "")), read)
+    }
+
+    @Test fun `Montreal's zones are asked for without the names of the people on the permit`() {
+        val zones = RoadEventSources.ALL.single { it.id == "montreal" }.extra!!
+        assertTrue("propertyName=geom,id&" in zones)
     }
 
     @Test fun `Ontario is asked for everyone, New York State only with the driver's login`() {

@@ -28,9 +28,10 @@ object RoadEventSources {
     }
 
     /** One agency's files: [urls] are fetched together, and [parse] reads them in that order.
-     *  [login] is the Authorization header of an agency that asks for one. */
+     *  [login] is the Authorization header of an agency that asks for one. [extra] is a file that adds
+     *  to the others and is not needed: it is read last, as "" when it does not come. */
     class Source(
-        val id: String, val areas: List<Area>, val ttlMs: Long, val urls: List<String>, val login: String? = null,
+        val id: String, val areas: List<Area>, val ttlMs: Long, val urls: List<String>, val login: String? = null, val extra: String? = null,
         val parse: (List<String>) -> List<RoadEvent>,
     )
 
@@ -45,6 +46,11 @@ object RoadEventSources {
     private fun wzdx(id: String, url: String, vararg areas: Area) =
         Source(id, areas.toList(), 30 * MIN, listOf(url)) { RoadEventFeeds.parseWzdx(it[0]) }
 
+    /** The outlines behind the city's own map of closed streets. Only the shape and the permit's id are
+     *  asked for: the whole record also names the people who handled the permit. */
+    private const val MONTREAL_ZONES = "https://api.montreal.ca/api/it-platforms/geomatic/wfs-maps/montreal/ows?service=WFS&version=2.0.0" +
+        "&request=GetFeature&typeName=montreal:entraves-polygonales&propertyName=geom,id&srsName=EPSG:4326&outputFormat=application/json"
+
     private const val MONTREAL_WORKS = "https://donnees.montreal.ca/dataset/667342f7-f667-4c3c-9837-65e81312cd8d/resource/"
 
     val ALL: List<Source> = listOf(
@@ -55,7 +61,8 @@ object RoadEventSources {
                 MONTREAL_WORKS + "cc41b532-f12d-40fb-9f55-eb58c9a2b12b/download/entraves-travaux-en-cours.csv",
                 MONTREAL_WORKS + "a2bc8014-488c-495d-941b-e7ae1999d1bd/download/impacts-entraves-travaux-en-cours.csv",
             ),
-        ) { RoadEventFeeds.parseMontreal(it[0], it[1]) },
+            extra = MONTREAL_ZONES,
+        ) { RoadEventFeeds.parseMontreal(it[0], it[1], it[2]) },
         wzdx("quebec-city", "https://quebec.gewi.com/wzdx/pull", Area(46.73, -71.55, 46.98, -71.13)),
         // Ontario gives its file only with a developer key, and ten requests a minute for all who use
         // that key. So a job reads it with ours every 10 minutes and publishes this copy.
@@ -149,6 +156,9 @@ object RoadEventSources {
     /** No agency's file is near this; more is not one of them. */
     private const val MAX_BYTES = 12L * 1024 * 1024
 
+    /** An [Source.extra] file does not hold up the others for longer than this. */
+    private const val EXTRA_MAX_S = 10L
+
     @Volatile private var client: OkHttpClient? = null
     private fun client(base: OkHttpClient): OkHttpClient =
         client ?: base.newBuilder().callTimeout(45, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).build().also { client = it }
@@ -170,8 +180,8 @@ object RoadEventSources {
         }
     }.getOrDefault(KeyCheck.NO_ANSWER)
 
-    private fun download(http: OkHttpClient, s: Source, url: String): String? = runCatching {
-        client(http).newCall(request(s, url)).execute().use { resp ->
+    private fun download(http: OkHttpClient, s: Source, url: String, maxS: Long = 45): String? = runCatching {
+        client(http).newCall(request(s, url)).apply { timeout().timeout(maxS, TimeUnit.SECONDS) }.execute().use { resp ->
             val src = resp.body.source()
             if (!resp.isSuccessful || src.request(MAX_BYTES + 1)) return@use null
             // A web page in place of the file is an outage, not an empty list.
@@ -186,8 +196,10 @@ object RoadEventSources {
             async(Dispatchers.IO) {
                 val old = held[s.id]
                 if (old != null && nowMs - old.atMs in 0 until s.ttlMs) return@async null
-                val files = s.urls.map { u -> async(Dispatchers.IO) { download(http, s, u) } }.awaitAll()
-                if (files.any { it == null }) return@async s.id
+                val extra = s.extra?.let { u -> async(Dispatchers.IO) { download(http, s, u, maxS = EXTRA_MAX_S).orEmpty() } }
+                val needed = s.urls.map { u -> async(Dispatchers.IO) { download(http, s, u) } }.awaitAll()
+                if (needed.any { it == null }) return@async s.id
+                val files = needed + listOfNotNull(extra?.await())
                 // One file at a time: a state's is a few MB of text, and several times that when read.
                 val events = synchronized(reading) { runCatching { s.parse(files.filterNotNull()) }.getOrNull() } ?: return@async s.id
                 held[s.id] = Held(nowMs, events.filter { it.untilMs == null || it.untilMs >= nowMs })

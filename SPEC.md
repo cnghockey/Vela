@@ -2448,6 +2448,27 @@ through what the plan avoided. They apply to DRIVE.
   once, and it is not asked again; Settings > Navigation has the same choices. "Not now" shows the
   price of a car with none and asks again after Vela is next opened. Nothing is asked with Avoid
   tolls on, or on a one-tap Start, which is on its way to the drive. Android Auto does not ask.
+- A closed road on the route (`ClosedRoads`, NavSTR). The open router and the phone's own know
+  nothing of a city's closures, so a route without Google can lead into one. A route with Google's
+  live traffic is not asked about (`ClosedRoads.asksOn`): on 2026-12-23 Google drove straight through
+  8 of the 10 stretches in Montreal's file that a car could be sent into, most of them metro sites
+  marked closed until 2028, and it left out the other two in whole or in part. When any other route
+  chosen for a drive runs along a road that an agency's file closes at the time of the trip
+  (`RoadEventAlerts.closures`), NavSTR asks over the chooser: "Rue Berri is closed on your route. Go
+  around?", with the end of the notice. The road alerts setting turns it off too, and a one-tap Start
+  or "Use less data" leaves it to the drive. "Go around" asks Valhalla for the trip with points of
+  the closed part in `exclude_locations` (`ClosureDetour.find`), again when the answer meets another
+  closure, at most three times. The points where that way leaves the route become silent stops
+  (`Route.detourPlan`), and the trip is asked for again through them for its time in traffic. That
+  answer is used when it stays off the closed roads and is not much longer; Valhalla's own route
+  otherwise. The way around goes first and is selected; the other routes stay. "Keep this route" is
+  remembered on the phone until the notice ends. A question left without an answer, or a router that
+  gives no way around, is not repeated until the app is opened again. During a drive a card asks the same, from 15 km to 400 m
+  ahead (30 seconds at speed), at most twice for one closure. It leaves after 15 seconds, and no
+  answer keeps the route. A closed road within 80 m of the start, a stop or the end is not asked
+  about. Android Auto says that the road is closed, and has no button for the way around.
+  Montreal gives the outline of the closed part (`RoadEvent.area`): the route is on it where it runs
+  for 25 m inside the outline, on a road with the same name.
 - Toll warning (`TollWarning`, off by default, issue #909). Start in either chooser goes through
   `tollCheckedStart`. It asks first when `TollWarning.shouldAsk` holds: the setting is on, the
   trip is a drive, the Avoid tolls chip is off, and the active route has `Route.tolls`

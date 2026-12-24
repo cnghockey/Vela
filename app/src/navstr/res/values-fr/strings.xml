@@ -9,4 +9,12 @@
     <string name="tunnel_beacons_heard">Dernier trajet, bonne nouvelle : %1$d balises entendues (tunnels : %2$d).</string>
     <string name="tunnel_beacons_none">Dernier trajet : aucune balise de tunnel. L\'écoute fonctionne : elle a entendu %1$d autres appareils Bluetooth.</string>
     <string name="tunnel_beacons_no_scan">Dernier trajet : l\'écoute Bluetooth n\'a rien entendu du tout, alors on ne sait rien de vos tunnels. Vérifiez que le Bluetooth est activé.</string>
+    <string name="closed_road_title">Route fermée sur votre trajet : %1$s. La contourner ?</string>
+    <string name="closed_road_title_unnamed">Une route est fermée sur votre trajet. La contourner ?</string>
+    <string name="closed_road_notice_until">L\'avis officiel court jusqu\'au %1$s. Parfois, la route est ouverte quand même.</string>
+    <string name="closed_road_notice">Cela vient d\'un avis officiel. Parfois, la route est ouverte quand même.</string>
+    <string name="closed_road_around">Contourner</string>
+    <string name="closed_road_keep">Garder ce trajet</string>
+    <string name="closed_road_ahead">Route fermée plus loin : %1$s.</string>
+    <string name="closed_road_no_way">Impossible d\'obtenir un détour. Votre trajet reste le même.</string>
 </resources>
