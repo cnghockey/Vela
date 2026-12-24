@@ -286,7 +286,7 @@ dependencies {
     // shaded inside (org.chromium.net.internal), so nothing clashes with OsmAnd's.
     val cronetVersion = providers.gradleProperty("vela.cronetVersion").get()
     implementation(files("libs/cronet-$cronetVersion.aar"))
-    // Tor, run inside the app for "Hide my internet address from Google" (net/TorLink): the Tor
+    // Tor, run inside the app for "Tor: hide my IP from Google" (net/TorLink): the Tor
     // Project's own code, packed for Android by the Guardian Project. BSD license (assets/licenses).
     implementation("info.guardianproject:tor-android:0.4.9.18.1")
     implementation(libs.androidx.lifecycle.runtime.ktx)

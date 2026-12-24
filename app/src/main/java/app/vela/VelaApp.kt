@@ -86,7 +86,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.AppTune.install()
         // Before super.onCreate builds the first HTTP client: a client keeps the proxy rule it finds then.
         app.vela.core.net.GoogleViaTor.install()
-        app.vela.ui.HideAddress.init(this) // "Hide my internet address from Google", off by default
+        app.vela.ui.HideAddress.init(this) // "Tor: hide my IP from Google", off by default
         super.onCreate()
         // The releases this build updates from must have ITS app id, or Android installs a second app beside it.
         // app.vela.dev = the update to Vela Test; any other id = NavSTR as its own app.

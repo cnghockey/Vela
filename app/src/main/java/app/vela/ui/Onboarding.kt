@@ -49,6 +49,11 @@ object Onboarding {
      *  answers it as the last page of the welcome. */
     val showDriveExtras = mutableStateOf(false)
 
+    /** True while "Turn on Tor for NavSTR?" ([HideAddressPage]) is due over the map:
+     *  once, on a phone that was set up before the question existed and uses Google. A new install
+     *  answers it in the welcome. */
+    val showHideAddress = mutableStateOf(false)
+
     /** The one-time Android Auto card, which variant, while it is up (SPEC 10.6). Armed by
      *  `CarPromptCheck` through [armCarPrompt]. */
     val carPrompt = mutableStateOf<app.vela.car.CarState?>(null)
@@ -121,11 +126,12 @@ object Onboarding {
         showVoicePrompt.value = welcomeDone.value && !voicePromptDone && !VelaPiper.isReady(context)
 
         showDriveExtras.value = welcomeDone.value && !p.getBoolean(DRIVE_EXTRAS_DONE, false)
+        showHideAddress.value = welcomeDone.value && HideAddress.unanswered(context)
 
         carPromptDone = p.getBoolean(CAR_PROMPT_DONE, false)
         // A launch that shows the welcome or arms any of these is never the Android Auto card's.
         promptThisLaunch = !welcomeDone.value || showDonatePrompt.value || showLocationPrompt.value ||
-            showVoicePrompt.value || showDriveExtras.value
+            showVoicePrompt.value || showDriveExtras.value || showHideAddress.value
     }
 
     /** Whether the Android Auto card can still show this launch, before anything is read. */
@@ -154,6 +160,12 @@ object Onboarding {
         showDriveExtras.value = false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(DRIVE_EXTRAS_DONE, true).apply()
+    }
+
+    /** The answer to [showHideAddress]. Back is a No: the setting stays as it was, off. */
+    fun answerHideAddress(context: Context, hide: Boolean) {
+        showHideAddress.value = false
+        HideAddress.answer(context, hide)
     }
 
     private fun hasLocation(context: Context): Boolean =

@@ -25,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
-/** "Hide my internet address from Google" (SPEC 3.6): the app's own HTTP client with a stand-in for
+/** "Tor: hide my IP from Google" (SPEC 3.6): the app's own HTTP client with a stand-in for
  *  Tor's tunnel on this machine. What must never happen is a Google host asked directly, which here
  *  means its name looked up or [site] reached. */
 class GoogleViaTorTest {

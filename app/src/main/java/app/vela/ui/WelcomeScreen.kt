@@ -63,8 +63,9 @@ import app.vela.R
 import app.vela.ui.rememberDpadFirstDevice
 import app.vela.ui.dpadHighlight
 
-/** First run: what Vela is, then the one choice that decides what leaves the phone, then the drive
- *  features still being tested ([DriveExtrasPage]). Nothing behind this screen is composed until all
+/** First run: what Vela is, then the one choice that decides what leaves the phone, then, with
+ *  Google on, whether it may see the IP address ([HideAddressPage]), then the drive features
+ *  still being tested ([DriveExtrasPage]). Nothing behind this screen is composed until all
  *  are done, so no request is made before the answer. */
 @Composable
 fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
@@ -79,7 +80,11 @@ fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
     var clearTrips by rememberSaveable { mutableStateOf(true) }
     // Kept here, so Back from a later page still shows the answer given.
     var useGoogle by rememberSaveable { mutableStateOf(true) }
+    var hideAddress by rememberSaveable { mutableStateOf(true) }
+    val askAddress = useGoogle && remember { app.vela.net.TorLink.supported(context) }
+    fun afterGoogle() { step = if (askAddress) 3 else 4 }
     fun finish() {
+        if (!useGoogle && HideAddress.on.value) HideAddress.set(context, false) // Back, then No Google
         GoogleFree.set(context, !useGoogle)
         FlockRouteAlert.set(context, avoidCameras)
         FlockNavAlert.setCard(context, warnCameras)
@@ -103,16 +108,21 @@ fun WelcomeScreen(vm: app.vela.ui.map.MapViewModel, onGetStarted: () -> Unit) {
                 clearTrips = clearTrips,
                 onSaveTrips = { saveTrips = it },
                 onClearTrips = { clearTrips = it },
-                onContinue = { step = 3 },
+                onContinue = ::afterGoogle,
                 onCustomize = { step = 2 },
             )
         }
         2 -> {
             androidx.activity.compose.BackHandler { step = 1 }
-            GoogleUsesPage(vm, onBack = { step = 1 }, onDone = { step = 3 })
+            GoogleUsesPage(vm, onBack = { step = 1 }, onDone = ::afterGoogle)
+        }
+        3 -> {
+            androidx.activity.compose.BackHandler { step = 1 }
+            // Tor starts at Continue, so it can connect while the last page is read.
+            HideAddressPage(hideAddress, onHide = { hideAddress = it }, onContinue = { HideAddress.answer(context, hideAddress); step = 4 })
         }
         else -> {
-            androidx.activity.compose.BackHandler { step = 1 }
+            androidx.activity.compose.BackHandler { step = if (askAddress) 3 else 1 }
             DriveExtrasPage(onDone = ::finish)
         }
     }
@@ -362,7 +372,7 @@ internal fun CameraSwitch(label: String, checked: Boolean, onChange: (Boolean) -
 /** One option: a radio mark, its name, what you get, and what Google sees. The whole card is the
  *  one focus stop, and the radio inside is display only. */
 @Composable
-private fun ChoiceCard(selected: Boolean, title: String, gives: String, sends: String, onClick: () -> Unit) {
+internal fun ChoiceCard(selected: Boolean, title: String, gives: String, sends: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         shape = shape,

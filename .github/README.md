@@ -90,7 +90,7 @@ You know your roads better than we do. You don't need to write code.
 - **No account, and no server of ours.** Your saved places and your history stay on your phone.
 - **A road report is public.** It shows the exact place and time, signed by a key that your phone made. So NavSTR sends none within 1 km of your saved Home or Work, and it asks the network to delete your reports once they expire.
 - **To be paid, you publish a Lightning address.** Anyone can link it to the reports from your phone. It is your choice, and you can remove it.
-- **Search, place details, driving routes and traffic come from Google,** asked with no login. Google sees your internet address, your question, and where a route starts and ends. For your saved Home and Work it gets another street some hundreds of meters away instead. "Hide my internet address from Google" asks through Tor, so Google sees the question and not your address. The switch "Use NavSTR without Google" stops all of it.
+- **Search, place details, driving routes and traffic come from Google,** asked with no login. Google sees your IP, your question, and where a route starts and ends. For your saved Home and Work it gets another street some hundreds of meters away instead. With Tor on, it sees the question and not your IP: NavSTR asks you once, and the switch is in Settings. The switch "Use NavSTR without Google" stops all of it.
 
 Who gets what, feature by feature: [NavSTR's own features](../docs/navstr/PRIVACY.md) and [the base app](../PRIVACY.md).
 

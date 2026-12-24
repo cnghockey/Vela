@@ -136,7 +136,7 @@ class SearchRefusalTest {
         assertEquals(listOf("/s"), asked)
     }
 
-    /** "Hide my internet address from Google" with Tor not connected: the open search answers, and
+    /** "Tor: hide my IP from Google" with Tor not connected: the open search answers, and
      *  the next search asks again at once, since Google refused nothing. */
     @Test fun torNotConnectedIsARefusalThatHoldsNothing() {
         val source = source { throw app.vela.core.net.TorNotConnectedException() }

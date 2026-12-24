@@ -47,7 +47,7 @@ object CronetHolder {
     private val tunnelAsks by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "cronet-tor").apply { isDaemon = true } } }
 
     /**
-     * The engine for "Hide my internet address from Google" ([app.vela.core.net.GoogleViaTor]). A
+     * The engine for "Tor: hide my IP from Google" ([app.vela.core.net.GoogleViaTor]). A
      * proxy is fixed when an engine is built, so it is one of its own: the tunnel is its only way
      * out (`ALL_PROXIES_FAILED_BEHAVIOR_DISALLOW_DIRECT`), without QUIC, which Tor cannot carry, and
      * with its cache in memory, so nothing Google tagged on the direct connection is shown on this

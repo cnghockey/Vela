@@ -61,12 +61,14 @@ fun VelaRoot(vm: MapViewModel = hiltViewModel()) {
     // with it, or a key meant for the card's button would reach a map that is gone.
     val carLive by app.vela.car.CarBridge.liveState.collectAsStateWithLifecycle()
     val mapHeld = CarPhoneMap.held(carLive)
-    // The Drive extras page covers the map once after an update. It waits for the setup prompts and
-    // for a drive to end.
-    val driveExtras = Onboarding.showDriveExtras.value && !showSettings && !mapHeld &&
+    // A page that covers the map once after an update waits for the setup prompts and for a drive to
+    // end: Drive extras first, then the question about Tor.
+    val pageMayCover = !showSettings && !mapHeld &&
         !Onboarding.showLocationPrompt.value && !Onboarding.showNotifPrompt.value && !Onboarding.showVoicePrompt.value &&
         !app.vela.ui.theme.AppTheme.navigating.value && !DrivingMode.on.value
-    MapKeys.mapShowing = !showSettings && !mapHeld && !driveExtras
+    val driveExtras = Onboarding.showDriveExtras.value && pageMayCover
+    val hideAddress = Onboarding.showHideAddress.value && pageMayCover && !driveExtras && !GoogleFree.on.value
+    MapKeys.mapShowing = !showSettings && !mapHeld && !driveExtras && !hideAddress
     // For a recorded drive's `view:` note (MapViewModel).
     androidx.compose.runtime.SideEffect { app.vela.ui.AppVisibility.settingsOver.value = showSettings }
     // The map stops drawing under Settings (MapHidden) once no page on screen is the map's. While a
@@ -237,6 +239,10 @@ fun VelaRoot(vm: MapViewModel = hiltViewModel()) {
             } else if (driveExtras) {
                 androidx.activity.compose.BackHandler { Onboarding.dismissDriveExtras(context) }
                 DriveExtrasPage(onDone = { Onboarding.dismissDriveExtras(context) })
+            } else if (hideAddress) {
+                var hide by rememberSaveable { mutableStateOf(true) }
+                androidx.activity.compose.BackHandler { Onboarding.answerHideAddress(context, false) }
+                HideAddressPage(hide, onHide = { hide = it }, onContinue = { Onboarding.answerHideAddress(context, hide) })
             } else if (Onboarding.showDonatePrompt.value) {
                 DonatePrompt(
                     onDonate = {

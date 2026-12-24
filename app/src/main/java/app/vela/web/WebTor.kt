@@ -15,7 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The WebViews' part of "Hide my internet address from Google" ([GoogleViaTor]). They have their
+ * The WebViews' part of "Tor: hide my IP from Google" ([GoogleViaTor]). They have their
  * own network stack, which takes one proxy for the whole app: Tor's tunnel, with no way around it.
  * Every WebView in the app holds Google pages, so nothing else is slowed down.
  *
@@ -57,7 +57,7 @@ object WebTor {
     }
 }
 
-/** A WebView for a Google page: with "Hide my internet address from Google" on it opens nothing
+/** A WebView for a Google page: with "Tor: hide my IP from Google" on it opens nothing
  *  until its requests go through Tor. */
 class GooglePageView(context: Context) : WebView(context) {
     override fun loadUrl(url: String) {

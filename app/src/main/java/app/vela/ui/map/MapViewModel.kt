@@ -3225,8 +3225,8 @@ class MapViewModel @Inject constructor(
         }
     }
 
-    /** The text for a search Google did not answer: it refused, or it was not asked because "Hide
-     *  my internet address from Google" is on and Tor is not connected. */
+    /** The text for a search Google did not answer: it refused, or it was not asked because "Tor: hide
+     *  my IP from Google" is on and Tor is not connected. */
     private fun whyNoGoogle(refused: Int, noTor: Int): Int = if (app.vela.core.net.GoogleViaTor.waiting) noTor else refused
 
     /** A dropped/absent connection (DNS, no route, timeout) as opposed to a real Google/parse failure —
@@ -12612,7 +12612,7 @@ class MapViewModel @Inject constructor(
         val prefs = appContext.getSharedPreferences("vela_settings", android.content.Context.MODE_PRIVATE)
         if (prefs.getBoolean(ROUTING_OFFER_DONE, false)) { routingOfferChecked = true; return }
         val ob = app.vela.ui.Onboarding
-        if (!ob.welcomeDone.value || ob.showLocationPrompt.value || ob.showNotifPrompt.value || ob.showVoicePrompt.value || ob.showDonatePrompt.value || ob.showDriveExtras.value) return
+        if (!ob.welcomeDone.value || ob.showLocationPrompt.value || ob.showNotifPrompt.value || ob.showVoicePrompt.value || ob.showDonatePrompt.value || ob.showDriveExtras.value || ob.showHideAddress.value) return
         if (ob.carPromptArmed || ob.keepUpdatingArmed) return // another one-time prompt had this launch
         val s = _state.value
         if (s.navigating || s.directionsOpen || s.selected != null || s.results.isNotEmpty() || s.offline) return

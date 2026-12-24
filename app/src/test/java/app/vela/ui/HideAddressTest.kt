@@ -1,16 +1,21 @@
 package app.vela.ui
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import app.vela.core.data.NoGoogle
 import app.vela.core.data.RoutingPrefs
 import app.vela.core.model.Route
 import app.vela.core.model.TravelMode
 import app.vela.core.net.GoogleViaTor
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** When the chooser says a route has no live traffic because of Tor. */
+/** When the chooser says a route has no live traffic because of Tor, and when the question
+ *  "Turn on Tor for NavSTR?" is due. */
 class HideAddressTest {
     private val traffic = RoutingPrefs.googleTraffic
 
@@ -34,5 +39,39 @@ class HideAddressTest {
         RoutingPrefs.googleTraffic = true
         NoGoogle.enabled = true
         assertFalse("Google is off altogether", HideAddress.missedTraffic(TravelMode.DRIVE, bare))
+    }
+
+    /** What the phone keeps, as a map. */
+    private fun prefs(kept: MutableMap<String, Any?>): SharedPreferences =
+        java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java, SharedPreferences.Editor::class.java)) { p, m, a ->
+            when (m.name) {
+                "edit" -> p
+                "putBoolean" -> { kept[a[0] as String] = a[1]; p }
+                "contains" -> a[0] in kept
+                "apply" -> null
+                else -> error("not expected here: ${m.name}")
+            }
+        } as SharedPreferences
+
+    @Test fun askedOnceAndOnlyWhereTheAnswerMatters() {
+        val fresh = prefs(mutableMapOf())
+        assertTrue(HideAddress.unanswered(fresh, googleFree = false, supported = true))
+        assertFalse("Google is off", HideAddress.unanswered(fresh, googleFree = true, supported = true))
+        assertFalse("no Tor for this chip", HideAddress.unanswered(fresh, googleFree = false, supported = false))
+        for (was in listOf(true, false)) {
+            assertFalse("set to $was before", HideAddress.unanswered(prefs(mutableMapOf("google_via_tor" to was)), googleFree = false, supported = true))
+        }
+    }
+
+    @Test fun aNoIsKeptSoItIsNotAskedAgain() {
+        val kept = mutableMapOf<String, Any?>()
+        val p = prefs(kept)
+        val phone: Context = object : ContextWrapper(null) {
+            override fun getSharedPreferences(name: String?, mode: Int) = p.also { assertEquals("vela_settings", name) }
+        }
+        HideAddress.answer(phone, false)
+        assertEquals(mapOf<String, Any?>("google_via_tor" to false), kept)
+        assertFalse(HideAddress.unanswered(p, googleFree = false, supported = true))
+        assertFalse("and nothing was turned on", HideAddress.on.value || GoogleViaTor.on)
     }
 }

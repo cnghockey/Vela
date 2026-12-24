@@ -165,7 +165,7 @@ whatever `PlaceShortcutStore` holds, which `VelaApp` hands it at startup (`HomeS
 - Not covered: an address typed in the search, a place page, the traffic layer, the satellite
   tiles past Esri's, Street View. Each names its place by itself.
 
-#### Hide my internet address from Google
+#### Tor: hide my IP from Google
 
 `HideAddress` (Settings > Privacy, pref `google_via_tor`, default off, NavSTR) sends every request
 to a Google host through Tor and nothing else. Google sees the address of a Tor exit. It still sees
@@ -173,6 +173,13 @@ the search or the trip, and the session (3.6) still ties requests together. It m
 `GoogleViaTor.on` (`core/net`), which holds the one rule: while it is on, nothing goes to Google
 directly. A request goes through the tunnel or fails with `TorNotConnectedException`.
 
+- It is asked once (`HideAddressPage`), with Yes preselected and named as recommended. A new
+  install answers after "Use Google" (12), where Tor starts at Continue, so it can connect while
+  the last page is read. A phone set up before the question existed gets it over the map after the
+  update (`Onboarding.showHideAddress`), after Drive extras and never during a drive; Back is a No.
+  It is due while the pref was never written, Google is in use and Tor runs on the chip
+  (`HideAddress.unanswered`), so whoever used the switch before is not asked. It is a question and
+  not a default: some networks block Tor, and the internet provider can see that it is used.
 - Hosts (`GoogleViaTor.hides`): those of `GoogleUsage.isGoogle`, Google's link shorteners and its
   country sites.
 - `TorLink` (`app/net`) runs Tor in the app's process as a bound service (`tor-android`, the
@@ -764,7 +771,7 @@ All three also send `User-Agent`, `Accept-Language`, `Sec-CH-UA`, `Sec-CH-UA-Mob
 (`GoogleUsage.isGoogle`: google.com, googleapis.com, gstatic.com, googleusercontent.com,
 ggpht.com) to `app/net/CronetTransport`, Chromium's network stack (dial `useCronet`, default
 on). Everything else stays on OkHttp. So does a Google request when Cronet is off, cannot be
-built, or throws before answering. With "Hide my internet address from Google" on, both go through
+built, or throws before answering. With "Tor: hide my IP from Google" on, both go through
 Tor (2.1).
 
 OkHttp's handshake identifies OkHttp whatever the user agent says. Measured 2026-09-23 on
@@ -13289,7 +13296,8 @@ Regressing one of these blocks a release.
   `CONSENT` to `PENDING` is dropped.
 - The hidden WebViews run Google's JavaScript with no account, for data only a browser engine
   is served. No sign-in is offered.
-- Onboarding is welcome, the Google choice, location, notifications, voice. The choice page
+- Onboarding is welcome, the Google choice, the question about Tor (2.1, with Google on), Drive
+  extras, location, notifications, voice. The choice page
   (`GoogleChoice` in `WelcomeScreen.kt`) sets `GoogleFree` before `MapScreen` is composed, so
   no request to Google is made before the answer. "Use Google" is preselected. "Choose what
   Google is used for" under Continue opens `GoogleUsesSection` as a first-run page, with the

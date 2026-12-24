@@ -16,7 +16,7 @@ import java.net.URI
 class TorNotConnectedException : GoogleRefusedException("Tor is not connected, nothing was sent")
 
 /**
- * "Hide my internet address from Google" (Settings > Privacy). With [on], every request to a Google
+ * "Tor: hide my IP from Google" (Settings > Privacy). With [on], every request to a Google
  * host goes through Tor, so Google sees the address of a Tor exit that many people share, and
  * everything else goes out as before. Tor runs inside the app and offers an HTTP tunnel on
  * 127.0.0.1:[port] (`TorLink` in `:app`).

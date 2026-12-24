@@ -22,7 +22,7 @@ import app.vela.ui.settings.SettingsGroup
 import app.vela.ui.settings.SettingsScaffold
 import app.vela.ui.dpadHighlight // D-pad-only operation (docs/dpad.md)
 
-/** "Hide my internet address from Google", and while it is on, whether Tor is connected. Not shown
+/** "Tor: hide my IP from Google", and while it is on, whether Tor is connected. Not shown
  *  on a phone whose chip Tor's library has no build for. */
 @Composable
 private fun HideAddressRow() {

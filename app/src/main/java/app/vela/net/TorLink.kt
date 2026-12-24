@@ -28,7 +28,7 @@ import org.torproject.jni.TorService
 import java.io.IOException
 
 /**
- * Tor inside the app, for "Hide my internet address from Google" ([app.vela.ui.HideAddress]). The
+ * Tor inside the app, for "Tor: hide my IP from Google" ([app.vela.ui.HideAddress]). The
  * Guardian Project's library runs Tor in this process as a bound service; this starts it, tells
  * [GoogleViaTor] when its tunnel is ready and on which port, and stops it when the setting goes off.
  *
