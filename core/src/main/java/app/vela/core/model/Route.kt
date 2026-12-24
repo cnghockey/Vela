@@ -270,6 +270,16 @@ class RouteClock(private val meters: DoubleArray, private val seconds: DoubleArr
         )
     }
 
+    /** The clock with [beforeM] meters and [beforeS] seconds put ahead of it, and [afterM] and
+     *  [afterS] behind. It counts from zero, as [slice] gives it. */
+    fun between(beforeM: Double, beforeS: Double, afterM: Double, afterS: Double): RouteClock {
+        fun grown(of: DoubleArray, before: Double, after: Double): DoubleArray {
+            val moved = DoubleArray(of.size) { of[it] + before }
+            return (if (beforeM > 0.0) doubleArrayOf(0.0) else doubleArrayOf()) + moved + (if (afterM > 0.0) doubleArrayOf(moved.last() + after) else doubleArrayOf())
+        }
+        return RouteClock(grown(meters, beforeM, afterM), grown(seconds, beforeS, afterS))
+    }
+
     /** The clock with its line from [aM] to [bM] replaced by a piece [extraM] longer and [extraS]
      *  slower: what is after the splice moves on by both. */
     fun spliced(aM: Double, bM: Double, extraM: Double, extraS: Double, lineM: Double): RouteClock {

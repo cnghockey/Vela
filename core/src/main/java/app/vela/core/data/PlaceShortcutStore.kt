@@ -1,6 +1,7 @@
 package app.vela.core.data
 
 import android.content.Context
+import app.vela.core.model.LatLng
 import app.vela.core.model.SavedPlace
 import app.vela.core.model.ShortcutKind
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -10,11 +11,13 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Persisted Home / Work shortcuts (each an optional [SavedPlace]). */
+/** Persisted Home / Work shortcuts (each an optional [SavedPlace]), and the stand-ins that Google
+ *  gets in their place ([HomeShield]). A stand-in is never dropped: a Home cleared and set again
+ *  with a new one each time would be the middle of them all. */
 @Singleton
 class PlaceShortcutStore @Inject constructor(
     @ApplicationContext context: Context,
-) {
+) : HomeShield.Store {
     private val prefs = context.getSharedPreferences("vela_shortcuts", Context.MODE_PRIVATE)
 
     // ignoreUnknownKeys: a newer build's extra field must not fail the decode here,
@@ -31,5 +34,19 @@ class PlaceShortcutStore @Inject constructor(
         prefs.edit().apply {
             if (place == null) remove(kind.name) else putString(kind.name, json.encodeToString(place))
         }.apply()
+    }
+
+    override fun places(): List<LatLng> = ShortcutKind.entries.mapNotNull { get(it)?.location }
+
+    override fun standIns(): List<HomeShield.StandIn> = runCatching {
+        json.decodeFromString<List<List<Double>>>(prefs.getString(STAND_INS, null) ?: "[]")
+            .map { (a, b, c, d) -> HomeShield.StandIn(LatLng(a, b), LatLng(c, d)) }
+    }.getOrDefault(emptyList())
+
+    override fun keep(all: List<HomeShield.StandIn>) =
+        prefs.edit().putString(STAND_INS, json.encodeToString(all.map { listOf(it.place.lat, it.place.lng, it.at.lat, it.at.lng) })).apply()
+
+    private companion object {
+        const val STAND_INS = "stand_ins"
     }
 }

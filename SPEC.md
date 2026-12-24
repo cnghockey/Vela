@@ -132,6 +132,39 @@ written by `:app` into a plain flag there: `CategoryFilter.enabled`, `LowRamMode
 - A shared list is refused (`importList` returns null): its places exist only on Google's
   servers.
 
+#### Home and Work
+
+`HomeShield` (`core/data`) keeps the saved Home and Work from Google. It has no switch: it acts on
+whatever `PlaceShortcutStore` holds, which `VelaApp` hands it at startup (`HomeShield.store`).
+
+- Stand-in. Each place has one: a point drawn at random 300 to 600 m away, moved to a street by
+  the open router, and accepted 250 to 750 m from the place with a short drive there and back. That
+  takes one route request a point, at most 8 points and 5 s (the table service takes 5 to 7 s for
+  one answer). It is made the first time it is needed and kept in `vela_shortcuts` (`stand_ins`),
+  also after the place is cleared, so a place set again within `SAME_PLACE_M` (150 m) gets the
+  same one. A new one per trip would have the home in the middle of them all.
+- Zone. `ZONE_M` (1 km) around the stand-in, not around the place: where trips come out of a zone
+  can be read from many of them, and its center with it.
+- A drive (`HomeShield.trip`, in `googleDirectionsRetried`): an origin in the zone, and a
+  destination within 150 m of the place, go to Google as the stand-in. Stops in the zone next to a
+  hidden end are left out with it. `withRealEnds` cuts Google's line at the edge of the zone and
+  puts the open router's road there (`RealEnds`): its own route for the trip where that is on
+  Google's road, else a request for that piece alone, else the on-device router. The new part takes
+  1.2 times the open router's time (`CITY_PACE`, measured on 32 trip ends in Montréal).
+  With the open router down, Google's line runs on to the stand-in and a straight line ends it.
+- Google is not asked at all for a drive with Home or Work as a stop on the way, one that stays in
+  a single zone, one with no stand-in to be had, or a walk or a bicycle ride from or to the place.
+  A transit trip from or to it goes to Transitous (`MapViewModel.transitTrips`).
+- A search, its suggestions and Google's places on the map (`HomeShield.window`): a window
+  centered in the zone goes out centered on the stand-in, `SEARCH_SPAN_M` (3 km) tall at least.
+  With no stand-in to be had, a corner of a fixed grid of 0.02 degrees. The phone still ranks by
+  the real position.
+- `reverseGeocode` skips Google for a point within 150 m of the place.
+- `googleDirections` refuses a request that still holds one of these points
+  (`HomeShield.leaks`), whoever makes it.
+- Not covered: an address typed in the search, a place page, the traffic layer, the satellite
+  tiles past Esri's, Street View. Each names its place by itself.
+
 ### 2.2 Module tree
 
 The main classes by package. Parentheses name a class inside the preceding file.
@@ -307,8 +340,9 @@ unnamed icon, the crosshair pick and a link's bare coordinate. It asks each sour
 ones before it have no answer:
 
 1. The phone's earlier answers (`PinAddressCache`, below).
-2. Google, with Google on and "Look up dropped pins on Google" on (`GooglePinLookup`, pref
-   `google_pin_addresses`, default on, mirrored to `:core` as `GooglePinAddresses`):
+2. Google, with Google on, the point not Home or Work (2.1), and "Look up dropped pins on
+   Google" on (`GooglePinLookup`, pref `google_pin_addresses`, default on, mirrored to `:core` as
+   `GooglePinAddresses`):
    `googleReverse`, after `GoogleSession.ensure`, at most `REVEAL_AT_ONCE` (3) at a time so a
    link's many bare points do not go out together. Any failure, refusal, or reply that names
    nothing goes on. With the switch off the point never reaches Google.
@@ -1275,6 +1309,7 @@ stops at one too and holds its requests for a while (5.6, When Google refuses a 
 | No network | On-device route, no traffic | On-device | `OBF` |
 | Dead link (7.4, Offline detection), a region covers the trip | On-device route once the open router has not answered in `PHONE_FIRST_ONLINE_WAIT_MS` (2.5 s), as a reroute's phone first (4.6) | On-device | `OBF` |
 | Google off | As "Google silent". No Google request is made | | |
+| Home or Work at an end of the trip | Google is asked between stand-ins and its line gets its real ends back, then as above (2.1, Home and Work) | | |
 | Reroute during a drive | The same rules under a deadline, one attempt per source, with the on-device route taken early where a region covers the trip (4.6) | | |
 
 With the open router silent and no region answering, Google's top route (or the one a reroute's
@@ -9601,7 +9636,7 @@ The Transitous address, an off switch and the dials named below are in the remot
 | Departure boards | Transitous: every route at a stop, realtime lateness, agency colors. Google's place page, which embeds as little as one route at a hub, is the fallback. A realtime time more than `Transitous.EARLY_DOUBT_S` (180 s) before its timetable time is replaced by the timetable time and loses its realtime mark (`trustLive`), on boards, trip stop lists and planned legs: a vehicle waiting to start its run is predicted as already on its way. |
 | Stop icons | Transitous positions from z15 (`transitStopsMinZoom`, 15 to 18); OSM basemap icons without coverage, and the basemap's rail and subway stations from z13. A tapped icon opens its board by stop id. The box is asked through `ViewFetch` (bike-share stations below), so a request that is out lands before the next view is asked. |
 | Route stop list | The run's own stops (`/trip` by the tapped run); the Google itinerary as fallback, its ride of the tapped line only (`BoardRide.pick`: the board label equals the line's name or its first token, nearest boarding wins). No ride of that line shows no list ("Route details unavailable"). |
-| Directions | Google's page, for traffic-aware times; `Transitous.plan` when Google is off, answers nothing, or answers with walking only. After a walk-only answer the planner's itineraries that ride something are listed first and Google's walk last (`TransitOrder.ridesBeforeWalk`); Google's feed misses lines the open feeds carry (Niš's suburban lines). |
+| Directions | Google's page, for traffic-aware times; `Transitous.plan` when Google is off, the trip starts or ends at Home or Work (2.1), or Google answers nothing or with walking only. After a walk-only answer the planner's itineraries that ride something are listed first and Google's walk last (`TransitOrder.ridesBeforeWalk`); Google's feed misses lines the open feeds carry (Niš's suburban lines). |
 | Bike-share stations | Transitous `/api/v1/rentals` from z15, behind the "Bike share" layer, off by default. A tapped station opens a sheet with its counts. |
 | Bike-share trips | Transitous `/api/v1/plan` with `RENTAL`, on the Bike tab above the bike routes, behind its "Bike share" chip, off by default. |
 

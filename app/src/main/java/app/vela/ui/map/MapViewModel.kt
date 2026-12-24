@@ -8856,14 +8856,15 @@ class MapViewModel @Inject constructor(
     }
 
     /** Transit itineraries: Google's page first (traffic-aware and history-aware times), Transitous'
-     *  own planner when Google is off, answered nothing, or answered with walking only. One shape
-     *  either way. */
+     *  own planner when Google is off, answered nothing, or answered with walking only, and always
+     *  for a trip from or to Home or Work, which Google does not get to see ([app.vela.core.data.HomeShield]). One
+     *  shape either way. */
     private suspend fun transitTrips(origin: LatLng, dest: LatLng, timeModeIn: Int = 0, timeEpochSecIn: Long? = null, prefer: Set<Int> = emptySet(), routePref: Int = 0): List<app.vela.core.model.TransitItinerary> {
         // The screenshot clock dial turns "leave now" into "depart at" the pinned time.
         val demo = app.vela.ui.DemoClock.epochSec()
         val timeMode = if (timeModeIn == 0 && demo != null) 1 else timeModeIn
         val timeEpochSec = if (timeModeIn == 0 && demo != null) demo else timeEpochSecIn
-        val google = if (googleOff()) emptyList() else runCatching { webDirections.transit(origin, dest, timeMode, timeEpochSec, prefer, routePref) }.getOrDefault(emptyList())
+        val google = if (googleOff() || app.vela.core.data.HomeShield.hides(origin, dest)) emptyList() else runCatching { webDirections.transit(origin, dest, timeMode, timeEpochSec, prefer, routePref) }.getOrDefault(emptyList())
         val walkOnly = app.vela.core.data.transit.TransitOrder.walkOnly(google)
         if (google.isNotEmpty() && !walkOnly) return google
         val planned = withContext(Dispatchers.IO) {
