@@ -402,7 +402,7 @@ private fun ChoiceCard(selected: Boolean, title: String, gives: String, sends: S
     }
 }
 
-/** The Vela mark as the launcher draws it: the two-tone sail on the brand gradient. The launcher
+/** The NavSTR mark as the launcher draws it: the arrow and the ostrich on purple. The launcher
  *  foreground keeps its art inside the adaptive icon's safe zone, so it is drawn 1.5 times the
  *  box and clipped. */
 @Composable
@@ -411,11 +411,7 @@ private fun VelaMark(size: androidx.compose.ui.unit.Dp) {
         Modifier
             .size(size)
             .clip(RoundedCornerShape(percent = 27))
-            .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(androidx.compose.ui.graphics.Color(0xFF6B21C8), androidx.compose.ui.graphics.Color(0xFFF7931A)),
-                ),
-            ),
+            .background(androidx.compose.ui.graphics.Color(0xFF691EC8)),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Image(

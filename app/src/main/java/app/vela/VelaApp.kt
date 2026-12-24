@@ -85,6 +85,9 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         // fan-out's ambientFanoutPermits) takes the adb override too.
         app.vela.ui.AppTune.install()
         super.onCreate()
+        // The releases this build updates from must have ITS app id, or Android installs a second app beside it.
+        // app.vela.dev = the update to Vela Test; any other id = NavSTR as its own app.
+        val ownReleases = "https://api.github.com/repos/cnghockey/" + if (BuildConfig.APPLICATION_ID == "app.vela.dev") "Vela" else "navstr"
         // A build's own data links (a local test server, -PobfManifestUrl= and the like), before
         // anything fetches. Blank means the compiled default in VelaLinks.
         app.vela.core.config.VelaLinks.compiled = mapOf(
@@ -100,10 +103,9 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
             app.vela.core.config.VelaLinks.FLOCK_MANIFEST to BuildConfig.FLOCK_MANIFEST_URL,
             app.vela.core.config.VelaLinks.ROAD_FEATURES_MANIFEST to BuildConfig.ROAD_FEATURES_MANIFEST_URL,
             app.vela.core.config.VelaLinks.MAP_FONTS to BuildConfig.MAP_FONTS_URL,
-            // NavSTR's own releases. ⛔ Not cnghockey/Vela: those are Vela Test, another app id, and Android would install it beside this one.
-            app.vela.core.config.VelaLinks.API to "https://api.github.com/repos/cnghockey/navstr",
-            app.vela.core.config.VelaLinks.API_NIGHTLY to "https://api.github.com/repos/cnghockey/navstr",
-            app.vela.core.config.VelaLinks.API_CANARY to "https://api.github.com/repos/cnghockey/navstr",
+            app.vela.core.config.VelaLinks.API to ownReleases,
+            app.vela.core.config.VelaLinks.API_NIGHTLY to ownReleases,
+            app.vela.core.config.VelaLinks.API_CANARY to ownReleases,
         ).filterValues { it.isNotBlank() }
         // Device memory class first: the Coil cap and the eager-warm decisions read it.
         app.vela.ui.MemoryPressure.init(this)
