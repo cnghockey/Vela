@@ -59,6 +59,8 @@ object SettingsBackup {
         "map_init_crashes", "map_init_inflight", "popular_times_misses",
         // the location and driving simulators
         "sim_location", "demo_drive",
+        // what this phone heard in tunnels
+        "tunnel_beacons_log",
         // the Google session, which must not be the same on two phones
         "google_session_started", "browser_viewport", "google_limited_session",
         "popular_blank_verdict", "popular_blank_checked_at", "popular_blank_session",

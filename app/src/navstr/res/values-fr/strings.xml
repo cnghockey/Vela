@@ -4,4 +4,9 @@
     <string name="settings_support_hint">NavSTR est basé sur Vela Maps, gratuit et sans publicité. Un don fait ici va à l\'auteur de Vela. Entièrement facultatif.</string>
     <string name="welcome_donate_title">Basé sur Vela Maps</string>
     <string name="welcome_donate_body">NavSTR est basé sur Vela Maps, gratuit et sans publicité. Un petit don unique fait ici va à l\'auteur de Vela et aide les deux applications. Entièrement facultatif, et c\'est la seule fois que la question est posée. Il y a toujours une entrée Soutien dans les réglages.</string>
+    <string name="settings_tunnel_beacons">Écouter les balises des tunnels (essai)</string>
+    <string name="settings_tunnel_beacons_hint">Certains tunnels routiers ont de petites balises Bluetooth qui peuvent dire à une carte où vous êtes quand le GPS disparaît. Cet essai vérifie si les vôtres en ont. Il écoute pendant un trajet et garde seulement le nombre de balises, jamais l\'endroit. Votre position sur la carte ne change pas encore.</string>
+    <string name="tunnel_beacons_heard">Dernier trajet, bonne nouvelle : %1$d balises entendues (tunnels : %2$d).</string>
+    <string name="tunnel_beacons_none">Dernier trajet : aucune balise de tunnel. L\'écoute fonctionne : elle a entendu %1$d autres appareils Bluetooth.</string>
+    <string name="tunnel_beacons_no_scan">Dernier trajet : l\'écoute Bluetooth n\'a rien entendu du tout, alors on ne sait rien de vos tunnels. Vérifiez que le Bluetooth est activé.</string>
 </resources>

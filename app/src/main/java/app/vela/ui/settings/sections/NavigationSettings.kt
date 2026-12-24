@@ -164,6 +164,7 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
         }
         GroupDivider()
         MediaControlsRow()
+        TunnelBeaconsRow()
         GroupDivider()
         ToggleRow(
             label = stringResource(R.string.settings_nav_north_up),
@@ -749,6 +750,33 @@ private fun MediaControlsRow() {
                 onClick = { openAccess() },
             ) { Text(stringResource(R.string.settings_media_controls_open_access)) }
         }
+    }
+}
+
+/** The test that listens for tunnel beacons ([app.vela.ui.TunnelBeaconScan]), with what the last drive heard. */
+@Composable
+private fun TunnelBeaconsRow() {
+    val context = LocalContext.current
+    val scan = app.vela.ui.TunnelBeaconScan
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { ok -> if (ok) scan.set(context, true) }
+    ToggleRow(
+        label = stringResource(R.string.settings_tunnel_beacons),
+        checked = scan.on.value,
+        onCheckedChange = {
+            if (it && !scan.allowed(context)) ask.launch(android.Manifest.permission.BLUETOOTH_SCAN) else scan.set(context, it)
+        },
+        hint = stringResource(R.string.settings_tunnel_beacons_hint),
+    )
+    if (scan.on.value) scan.last.value?.let { r ->
+        Hint(
+            when {
+                r.beacons > 0 -> stringResource(R.string.tunnel_beacons_heard, r.beacons, r.tunnels)
+                r.proven -> stringResource(R.string.tunnel_beacons_none, r.others ?: 0)
+                else -> stringResource(R.string.tunnel_beacons_no_scan)
+            },
+        )
     }
 }
 

@@ -6,4 +6,9 @@
     <string name="settings_support_hint">NavSTR is based on Vela Maps, which is free and ad-free. A donation here goes to Vela\'s author. Entirely optional.</string>
     <string name="welcome_donate_title">Built on Vela Maps</string>
     <string name="welcome_donate_body">NavSTR is based on Vela Maps, which is free and ad-free. A small one-off donation here goes to Vela\'s author and helps keep both going. Entirely optional, and this is the only time it\'ll ask. There\'s always a Support entry in Settings too.</string>
+    <string name="settings_tunnel_beacons">Listen for tunnel beacons (test)</string>
+    <string name="settings_tunnel_beacons_hint">Some road tunnels have small Bluetooth beacons that can tell a map where you are when GPS is gone. This test finds out if yours do. It listens during a drive and keeps only how many it heard, never where. Your position on the map does not change yet.</string>
+    <string name="tunnel_beacons_heard">Last drive, good news: %1$d beacons heard (tunnels: %2$d).</string> <!-- format: %1$d beacons, %2$d tunnels -->
+    <string name="tunnel_beacons_none">Last drive: no tunnel beacon. The scan works: it heard %1$d other Bluetooth devices.</string>
+    <string name="tunnel_beacons_no_scan">Last drive: the Bluetooth scan heard nothing at all, so this says nothing about your tunnels. Check that Bluetooth is on.</string>
 </resources>

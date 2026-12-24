@@ -851,6 +851,13 @@ class MapViewModel @Inject constructor(
                 }
             }
         }
+        // The test that listens for tunnel beacons, during a real drive by car only.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                _state.map { it.navigating && !it.replaying && it.travelMode == TravelMode.DRIVE }.distinctUntilChanged(),
+                androidx.compose.runtime.snapshotFlow { app.vela.ui.TunnelBeaconScan.on.value },
+            ) { driving, on -> driving && on }.distinctUntilChanged().collectLatest { if (it) app.vela.ui.TunnelBeaconScan.drive(appContext) }
+        }
         // The screen going off and on, and what covers the map (Settings, the turn wake's glance
         // screen, picture in picture): what the driver could see, for the recorded drive.
         viewModelScope.launch { app.vela.ui.AppVisibility.screenOn.drop(1).collect { app.vela.diag.TripNote.add(if (it) "screen: on" else "screen: off") } }

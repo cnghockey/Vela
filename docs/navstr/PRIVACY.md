@@ -13,4 +13,5 @@ The base app's requests are in [PRIVACY.md](../../PRIVACY.md). This page lists w
 | **Your own wallet** | The relay that your Nostr Wallet Connect text names |
 | **Road works and closures** | The road agencies whose area your route crosses. NavSTR downloads whole-area files, so your position is not in the request. Ontario's file comes from a copy on GitHub Pages |
 | **Media controls** | Nobody. NavSTR reads the player's title and state on the phone |
-| **Send a log** (Settings > Diagnostics) | Only when you tap it: how long searches and requests took, encrypted for the people who make NavSTR. No words, places or addresses |
+| **Listen for tunnel beacons** (a test, off by default) | Nobody. The phone listens to Bluetooth during a drive and keeps counts for the last ten drives: how many beacons, how many tunnels, how many other devices. No beacon's number, no device's address, no place |
+| **Send a log** (Settings > Diagnostics) | Only when you tap it: how long searches and requests took, and the tunnel beacon counts, encrypted for the people who make NavSTR. No words, places or addresses |

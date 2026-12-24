@@ -62,6 +62,7 @@ class DiagExporter @Inject constructor(
             append(",\"times\":[").append(app.vela.core.net.NetTimes.snapshot().joinToString(",") { quote(it) }).append(']')
             if (sent) {
                 append(",\"userNote\":").append(quote(note))
+                append(",\"beacons\":[").append(app.vela.ui.TunnelBeaconScan.lines(context).joinToString(",") { quote(it) }).append(']')
                 append(",\"settings\":").append(quote(SettingsDump.line(context)))
                 // Without its breadcrumbs: the ones below are the same, with the coordinates rounded.
                 CrashCatcher.pending(context).lastOrNull()?.let { f ->
