@@ -1,0 +1,48 @@
+name: Add my region
+description: Road works, closures or tolls for a country, state, province or city that NavSTR doesn't know yet
+labels: ["region"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! You know your roads better than we do. You don't need to write code: a good link is most of the work.
+  - type: input
+    id: place
+    attributes:
+      label: Which place?
+      placeholder: "Oregon, USA"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - Road works, closures or incidents
+        - Toll prices
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: link
+    attributes:
+      label: The official link
+      description: The page of the road agency or the city. A data file (WZDx, Open511, DATEX II, JSON, CSV) is best. For a toll, the official price list.
+    validations:
+      required: true
+  - type: dropdown
+    id: key
+    attributes:
+      label: Does the agency ask for a login or a key?
+      options:
+        - "No"
+        - "Yes, a free one"
+        - "Yes, a paid one"
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything a local knows
+      description: For example, how the toll bills you, which roads the file covers, or what the agency's words mean. Never post your own key, or a place that shows where you live.
