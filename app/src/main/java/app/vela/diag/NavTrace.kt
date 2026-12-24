@@ -270,7 +270,7 @@ object NavTrace {
             }
             shareFileIntent(
                 context, file, "text/csv",
-                "Vela nav smoothness trace",
+                "NavSTR nav smoothness trace",
                 "Nav camera trace (no location data).",
                 "Share nav trace",
             )

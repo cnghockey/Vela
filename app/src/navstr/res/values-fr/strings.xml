@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_about_hint">NavSTR est basé sur Vela Maps de PimpinPumpkin, avec en plus les signalements routiers et les zaps sur Nostr. C\'est une application séparée, ni faite ni vérifiée par l\'auteur de Vela. Logiciel libre sous licence GPLv3, sans les services Google Play.</string>
+    <string name="settings_support_hint">NavSTR est basé sur Vela Maps, gratuit et sans publicité. Un don fait ici va à l\'auteur de Vela. Entièrement facultatif.</string>
+    <string name="welcome_donate_title">Basé sur Vela Maps</string>
+    <string name="welcome_donate_body">NavSTR est basé sur Vela Maps, gratuit et sans publicité. Un petit don unique fait ici va à l\'auteur de Vela et aide les deux applications. Entièrement facultatif, et c\'est la seule fois que la question est posée. Il y a toujours une entrée Soutien dans les réglages.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- NavSTR's own words (see navstrStrings in app/build.gradle.kts). They win over main/res. -->
+    <string name="app_name" translatable="false">NavSTR</string>
+    <string name="settings_about_hint">NavSTR is based on Vela Maps by PimpinPumpkin, with road reports and zaps over Nostr added. It is a separate app, not made or checked by Vela\'s author. Free software under the GPLv3 license, no Play Services required.</string>
+    <string name="settings_support_hint">NavSTR is based on Vela Maps, which is free and ad-free. A donation here goes to Vela\'s author. Entirely optional.</string>
+    <string name="welcome_donate_title">Built on Vela Maps</string>
+    <string name="welcome_donate_body">NavSTR is based on Vela Maps, which is free and ad-free. A small one-off donation here goes to Vela\'s author and helps keep both going. Entirely optional, and this is the only time it\'ll ask. There\'s always a Support entry in Settings too.</string>
+</resources>

@@ -148,7 +148,7 @@ internal object SettingsFile {
     private const val FONT_NAME_KEY = "ui_font_name"
 
     fun fileName(): String =
-        "vela-settings-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json"
+        "navstr-settings-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json"
 
     fun write(context: android.content.Context, uri: android.net.Uri, places: Boolean): Boolean = runCatching {
         val prefs = (SettingsBackup.SETTINGS_FILES + SettingsBackup.PLACE_FILES).associateWith { name ->

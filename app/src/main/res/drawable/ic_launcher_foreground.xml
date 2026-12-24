@@ -3,18 +3,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Vela mark: two-tone nav chevron (white left, teal right). Drawn in the
-         512-space of docs/logo.svg, scaled into the adaptive-icon safe zone. -->
+    <!-- NavSTR mark: a navigation arrow with a Lightning bolt cut out of it. Drawn in a 512 space
+         and scaled into the adaptive icon's safe zone. -->
     <group
-        android:scaleX="0.18"
-        android:scaleY="0.18"
-        android:translateX="7.92"
-        android:translateY="11.16">
+        android:scaleX="0.17"
+        android:scaleY="0.17"
+        android:translateX="10.48"
+        android:translateY="11.5">
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M256,100 L146,376 L256,318 Z" />
-        <path
-            android:fillColor="#39E0C8"
-            android:pathData="M256,100 L366,376 L256,318 Z" />
+            android:fillType="evenOdd"
+            android:pathData="M256,92 L392,388 Q256,300 120,388 Z M274,176 L212,264 L252,264 L238,326 L300,236 L260,236 Z" />
     </group>
 </vector>

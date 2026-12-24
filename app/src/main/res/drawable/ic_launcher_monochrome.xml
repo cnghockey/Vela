@@ -3,22 +3,15 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Hollow OUTLINE chevron for Android 13+ themed icons (user call 2026-07-23: the filled
-         mono read as a blob in the themed circle; thinned to Lawnicons/stock-Pixel weight the
-         same day; shrunk 30% on 2026-08-08, user call - the glyph filled too much of the themed
-         circle). Round joins - a miter would spike far past the acute tip. The group stays
-         centered on (54,54): translate = 54 - center(256,238)*scale. Stroke 23 in the 512 path
-         space keeps the RENDERED weight at ~2.9dp through the smaller scale (16/0.7) - shrinking
-         the stroke with the glyph would have dropped it below the tuned Lawnicons weight. -->
+    <!-- The same mark for Android 13+ themed icons. -->
     <group
-        android:scaleX="0.126"
-        android:scaleY="0.126"
-        android:translateX="21.744"
-        android:translateY="24.012">
+        android:scaleX="0.14"
+        android:scaleY="0.14"
+        android:translateX="18.16"
+        android:translateY="19">
         <path
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="23"
-            android:strokeLineJoin="round"
-            android:pathData="M256,100 L146,376 L256,318 L366,376 Z" />
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M256,92 L392,388 Q256,300 120,388 Z M274,176 L212,264 L252,264 L238,326 L300,236 L260,236 Z" />
     </group>
 </vector>

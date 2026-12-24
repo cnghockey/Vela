@@ -343,3 +343,59 @@ androidComponents {
         }
     }
 }
+
+// NavSTR (this fork's name). The words come from main/res, so upstream's text merges with no conflict: at build time every
+// string that says "Vela" is written again with "NavSTR", in all languages, and the copy wins over the original.
+// app/src/navstr/res holds NavSTR's own words (the name, About, the donation page) and wins over both.
+//
+// KEEP: what really is Vela's keeps Vela's name. The donation goes to Vela's author; the place data, the voices, the map look and
+// the GitHub page are Vela's work. ⛔ Do not empty this list: the app would then ask for money in the wrong name.
+abstract class NavstrStrings : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val main: DirectoryProperty
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val own: DirectoryProperty
+    @get:Input abstract val keep: ListProperty<String>
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val entry = Regex("""<(string|plurals|string-array) name="([^"]+)"[^>]*>.*?</\1>""", RegexOption.DOT_MATCHES_ALL)
+        val comment = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+        fun entries(f: File) = if (f.isFile) entry.findAll(f.readText().replace(comment, "")).associate { it.groupValues[2] to it.value } else emptyMap()
+        val kept = keep.get().map { Regex(it) }
+        val root = out.get().asFile.apply { deleteRecursively() }
+        // The credit to Vela stands in every language: in English where NavSTR has no words of its own.
+        val credit = entries(File(own.get().asFile, "values/strings.xml")).filterKeys { it == "settings_about_hint" }
+        var renamed = 0
+        main.get().asFile.listFiles().orEmpty().filter { it.name.startsWith("values") }.sortedBy { it.name }.forEach { dir ->
+            val old = entries(File(dir, "strings.xml"))
+            val mine = credit.filterKeys { it in old } + entries(File(own.get().asFile, "${dir.name}/strings.xml"))
+            val new = old
+                .filter { (name, text) -> name !in mine && "Vela" in text && kept.none { it.matches(name) } }
+                .mapValues { (_, text) -> text.replace("Vela Maps", "NavSTR").replace(Regex("""Vela(?=s?(?!\p{IsLatin}))"""), "NavSTR") } // "Velas": German, Swedish; no space after it: Japanese
+            if (mine.isEmpty() && new.isEmpty()) return@forEach
+            renamed += new.size
+            File(root, dir.name).mkdirs()
+            File(root, "${dir.name}/navstr.xml").writeText(
+                (listOf("<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>") + mine.values + new.values + "</resources>").joinToString("\n") + "\n",
+            )
+        }
+        if (renamed < 100) throw GradleException("NavSTR: only $renamed strings renamed, upstream's string files have moved")
+        logger.lifecycle("NavSTR: $renamed strings renamed")
+    }
+}
+val navstrStrings = tasks.register<NavstrStrings>("navstrStrings") {
+    main.set(layout.projectDirectory.dir("src/main/res"))
+    own.set(layout.projectDirectory.dir("src/navstr/res"))
+    keep.set(
+        listOf(
+            ".*donate.*", "settings_support_.*", "settings_project_github_button", "car_alt_gearslip",
+            ".*voice_vela.*", ".*vela_voice.*", "settings_voice_(test_hint|install_vela|remove_body|volume_hint|search_.*)", "settings_browse_voices_hint",
+            "map_voice_.*", "root_voice_.*", "mapvm_asr_ready", "map_asr_.*",
+            "settings_places_source_.*", "settings_places_lookup_hint", "settings_offline_places_with_downloads_hint", "settings_google_free_hint",
+            "settings_map_look_.*", "settings_map_colors_hint", "settings_route_picker_hint",
+        ),
+    )
+}
+androidComponents {
+    onVariants { it.sources.res?.addGeneratedSourceDirectory(navstrStrings, NavstrStrings::out) }
+}

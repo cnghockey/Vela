@@ -165,7 +165,7 @@ private fun WelcomeIntro(onNext: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             VelaMark(84.dp)
             Spacer(Modifier.height(16.dp))
-            Text("Vela Maps", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.welcome_tagline),
@@ -413,7 +413,7 @@ private fun VelaMark(size: androidx.compose.ui.unit.Dp) {
             .clip(RoundedCornerShape(percent = 27))
             .background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(androidx.compose.ui.graphics.Color(0xFF0D3D43), androidx.compose.ui.graphics.Color(0xFF149387)),
+                    listOf(androidx.compose.ui.graphics.Color(0xFF6B21C8), androidx.compose.ui.graphics.Color(0xFFF7931A)),
                 ),
             ),
         contentAlignment = Alignment.Center,

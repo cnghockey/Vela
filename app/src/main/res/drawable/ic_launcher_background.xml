@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Brand gradient behind the launcher sail, matching docs/logo.svg. -->
+<!-- NavSTR: Nostr purple to bitcoin orange. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
         android:angle="315"
-        android:startColor="#0D3D43"
-        android:endColor="#149387"
+        android:startColor="#6B21C8"
+        android:endColor="#F7931A"
         android:type="linear" />
 </shape>
