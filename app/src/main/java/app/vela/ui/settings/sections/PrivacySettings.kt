@@ -22,6 +22,34 @@ import app.vela.ui.settings.SettingsGroup
 import app.vela.ui.settings.SettingsScaffold
 import app.vela.ui.dpadHighlight // D-pad-only operation (docs/dpad.md)
 
+/** "Hide my internet address from Google", and while it is on, whether Tor is connected. Not shown
+ *  on a phone whose chip Tor's library has no build for. */
+@Composable
+private fun HideAddressRow() {
+    val context = LocalContext.current
+    val on = app.vela.ui.HideAddress.on.value
+    if (!on && !androidx.compose.runtime.remember { app.vela.net.TorLink.supported(context) }) return
+    app.vela.ui.settings.GroupDivider()
+    app.vela.ui.settings.ToggleRow(
+        label = stringResource(R.string.hide_address),
+        checked = on,
+        onCheckedChange = { app.vela.ui.HideAddress.set(context, it) },
+        hint = stringResource(R.string.hide_address_hint),
+    )
+    if (!on) return
+    val percent = app.vela.net.TorLink.percent.value
+    val state = when (app.vela.net.TorLink.state.value) {
+        app.vela.net.TorLink.State.OFF -> return
+        app.vela.net.TorLink.State.CONNECTING ->
+            if (percent in 1..99) stringResource(R.string.hide_address_connecting_percent, percent) else stringResource(R.string.hide_address_connecting)
+        app.vela.net.TorLink.State.CONNECTED -> stringResource(R.string.hide_address_connected)
+        app.vela.net.TorLink.State.UNREACHABLE -> stringResource(R.string.hide_address_unreachable)
+        app.vela.net.TorLink.State.UNSUPPORTED -> stringResource(R.string.hide_address_unsupported)
+    }
+    app.vela.ui.settings.Hint(state)
+    Spacer(Modifier.height(8.dp))
+}
+
 /** Privacy sub-screen: the how-Vela-handles-data explainer, the privacy policy link and Clear
  *  history. The places source moved to Places and live rechecks to Navigation (2026-09-17). */
 @Composable
@@ -52,6 +80,7 @@ internal fun PrivacySettingsScreen(vm: app.vela.ui.map.MapViewModel, onBack: () 
                     hint = stringResource(R.string.settings_google_free_links_hint),
                 )
             }
+            HideAddressRow()
         }
         // With Google on: everything it is used for, switch by switch. The same rows sit on
         // their own pages; this is the one place that lists them all.

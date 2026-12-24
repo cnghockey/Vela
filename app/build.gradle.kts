@@ -22,7 +22,7 @@ dependencies {
 
 android {
     namespace = "app.vela"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } } // 37.2: what tor-android asks for
 
     defaultConfig {
         // `-PappId=<id>` builds the app under another package name: the Android Auto ownership
@@ -243,6 +243,7 @@ android {
             // ~14 MB. A per-chip build keeps it: there the x86 APKs carry their own Cronet.
             if (!project.hasProperty("abiSplits")) {
                 excludes += listOf("**/x86/libcronet*.so", "**/x86_64/libcronet*.so")
+                excludes += "**/x86_64/libtor.so" // the same for Tor; its setting is not shown there
             }
             // The zap wallet runs on arm64 phones only (ZapWallet.supported): the library is about
             // 18 MB for each chip. Other phones keep the zaps paid by a connected wallet.
@@ -285,6 +286,9 @@ dependencies {
     // shaded inside (org.chromium.net.internal), so nothing clashes with OsmAnd's.
     val cronetVersion = providers.gradleProperty("vela.cronetVersion").get()
     implementation(files("libs/cronet-$cronetVersion.aar"))
+    // Tor, run inside the app for "Hide my internet address from Google" (net/TorLink): the Tor
+    // Project's own code, packed for Android by the Guardian Project. BSD license (assets/licenses).
+    implementation("info.guardianproject:tor-android:0.4.9.18.1")
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

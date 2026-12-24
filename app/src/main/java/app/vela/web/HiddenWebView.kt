@@ -94,6 +94,7 @@ abstract class HiddenWebView(
     protected suspend fun <T> session(block: suspend () -> T): T = mutex.withLock {
         cancelReap()
         try {
+            WebTor.prepare()
             withContext(Dispatchers.Main) { webView?.onResume() }
             block()
         } finally {
@@ -107,7 +108,7 @@ abstract class HiddenWebView(
     protected suspend fun request(timeoutMs: Long, start: suspend (id: String) -> Unit): String? {
         // "Use Vela without Google": every one of these pages is google.com. A null result is the
         // fetcher's ordinary failure path, so nothing above needs to know why.
-        if (app.vela.ui.GoogleFree.on.value) return null
+        if (app.vela.ui.GoogleFree.on.value || WebTor.blocked) return null
         app.vela.core.net.GoogleUsage.record("page: $tag")
         val id = seq.incrementAndGet().toString()
         val deferred = CompletableDeferred<String>()
@@ -142,7 +143,7 @@ abstract class HiddenWebView(
     @SuppressLint("SetJavaScriptEnabled")
     protected fun ensureWebView(): WebView {
         webView?.let { return it }
-        val wv = WebView(context)
+        val wv = GooglePageView(context)
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
         WebViewIdentity.apply(wv.settings) // desktop UA -> desktop web Maps (mobile deep-links to intent://) + desktop client hints; X-Requested-With still goes out (unremovable, see WebViewIdentity)
@@ -162,6 +163,7 @@ abstract class HiddenWebView(
             // with calibration `webProxy` on, GETs go out over Cronet with this WebView's own
             // cookies, without the X-Requested-With header (WebProxy). Null otherwise.
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
+                if (WebTor.blocked) return BlockedHosts.empty()
                 // Ads and third-party telemetry the page embeds get an empty answer here as in the
                 // reviews panel (issue #751: a tracker blocker counted googlesyndication every
                 // minute); the scrape never reads them.

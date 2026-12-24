@@ -3,6 +3,7 @@ package app.vela.core.data.google
 import app.vela.core.config.CalibrationStore
 import app.vela.core.data.google.BrowserHeaders.browserHeaders
 import app.vela.core.di.ResettableCookieJar
+import app.vela.core.net.TorNotConnectedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +74,7 @@ class GoogleSession @Inject constructor(
                     .browserHeaders(cal.userAgent, cal.secChUa)
                     .build()
                 http.newCall(req).execute().use { it.body?.string() }
-            }
+            }.onFailure { if (it is TorNotConnectedException) return } // not asked: opened by a later request
             warmedOn = epoch
         }
     }

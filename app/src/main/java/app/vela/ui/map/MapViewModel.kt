@@ -2921,7 +2921,7 @@ class MapViewModel @Inject constructor(
                 if (it.query != q) it.copy(resultsLoadingMore = false)
                 else it.copy(results = it.results + shownFromYou(it, fresh), resultsLoadingMore = false, resultsMoreQuery = if (fresh.size >= 5 || refused) q else null)
             }
-            if (refused && _state.value.query == q) showStatus(appContext.getString(R.string.mapvm_google_refused))
+            if (refused && _state.value.query == q) showStatus(appContext.getString(whyNoGoogle(R.string.mapvm_google_refused, R.string.hide_address_search)))
         }
     }
 
@@ -3224,6 +3224,10 @@ class MapViewModel @Inject constructor(
             flashStatus(appContext.getString(if (ok) R.string.mapvm_back_online else R.string.mapvm_still_offline))
         }
     }
+
+    /** The text for a search Google did not answer: it refused, or it was not asked because "Hide
+     *  my internet address from Google" is on and Tor is not connected. */
+    private fun whyNoGoogle(refused: Int, noTor: Int): Int = if (app.vela.core.net.GoogleViaTor.waiting) noTor else refused
 
     /** A dropped/absent connection (DNS, no route, timeout) as opposed to a real Google/parse failure —
      *  so search can show the friendly "download an area" offline guidance instead of a raw host error. */
@@ -3598,7 +3602,7 @@ class MapViewModel @Inject constructor(
                             resultsBranches = res.focus != null, resultsBranchesLoaded = false,
                         )
                     }
-                    if (refused) showStatus(appContext.getString(R.string.mapvm_google_refused_open))
+                    if (refused) showStatus(appContext.getString(whyNoGoogle(R.string.mapvm_google_refused_open, R.string.hide_address_search_open)))
                     moreSearch = Triple(q, near, spanM); moreFromPage = res.nextPage; branchFocus = res.focus; branchStripped = res.strippedFocus
                     // "Navigate to X": the top hit is the destination, straight into the chooser.
                     if (openDirectionsOnResult) {
@@ -3636,10 +3640,10 @@ class MapViewModel @Inject constructor(
                         else
                             it.copy(
                                 results = emptyList(), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, searching = false, offline = false,
-                                status = appContext.getString(if (refused) R.string.mapvm_google_refused_none else R.string.mapvm_no_results, plain ?: q),
+                                status = appContext.getString(if (refused) whyNoGoogle(R.string.mapvm_google_refused_none, R.string.hide_address_search_none) else R.string.mapvm_no_results, plain ?: q),
                             )
                     }
-                    if (refused && offline.isNotEmpty()) showStatus(appContext.getString(R.string.mapvm_google_refused_open))
+                    if (refused && offline.isNotEmpty()) showStatus(appContext.getString(whyNoGoogle(R.string.mapvm_google_refused_open, R.string.hide_address_search_open)))
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // superseded by a newer search — don't run the fallback/error update on a dead job
@@ -8141,6 +8145,7 @@ class MapViewModel @Inject constructor(
                 // A fetch that found nothing must not leave the Start-pill auto-start armed for
                 // the next, unrelated Directions request.
                 if (routes.isEmpty()) autoStartOnRoute = false
+                if (app.vela.ui.HideAddress.missedTraffic(mode, routes)) showStatus(appContext.getString(R.string.hide_address_route))
                 shownDuration(routes)?.let { publishModeEta(etaKey, mode, formatDuration(it)) }
                 prefetchModeEtas(etaKey, origin, dest, stops, s.avoidTolls, s.avoidHighways, s.avoidFerries, s.directionsTimeMode, s.directionsTimeEpochSec, except = mode)
                 val flockEpoch = cameraRoutePlan.epoch

@@ -165,6 +165,55 @@ whatever `PlaceShortcutStore` holds, which `VelaApp` hands it at startup (`HomeS
 - Not covered: an address typed in the search, a place page, the traffic layer, the satellite
   tiles past Esri's, Street View. Each names its place by itself.
 
+#### Hide my internet address from Google
+
+`HideAddress` (Settings > Privacy, pref `google_via_tor`, default off, NavSTR) sends every request
+to a Google host through Tor and nothing else. Google sees the address of a Tor exit. It still sees
+the search or the trip, and the session (3.6) still ties requests together. It mirrors into
+`GoogleViaTor.on` (`core/net`), which holds the one rule: while it is on, nothing goes to Google
+directly. A request goes through the tunnel or fails with `TorNotConnectedException`.
+
+- Hosts (`GoogleViaTor.hides`): those of `GoogleUsage.isGoogle`, Google's link shorteners and its
+  country sites.
+- `TorLink` (`app/net`) runs Tor in the app's process as a bound service (`tor-android`, the
+  Guardian Project's build) with an HTTP tunnel on a free port of 127.0.0.1 and no SOCKS port. A
+  host's name is looked up at Tor's far end, not by the phone. Tor is asked for its state when it
+  reports a change, every half second while it connects, and once a minute after that. When the
+  phone changes networks, `DisableNetwork` goes on and off, which closes what the old network took
+  along: 0.8 to 1.7 s on a laptop, against a wait for each dead connection. The port is another one
+  after that. A start with Tor's saved directory took 1.8 s there.
+- OkHttp: `GoogleViaTor.install`, first in `VelaApp.onCreate`, makes `GoogleViaTor.Selector` the
+  process's proxy rule, so every client built after it sends Google hosts to the tunnel, or to a
+  port nothing listens on. `GoogleTransport.hook`, and `GoogleViaTor.gate` in MapLibre's client
+  (the traffic raster, the satellite close-ups), stop a request before it is sent.
+  `GoogleViaTor.guard`, a network interceptor on both, refuses a pooled connection opened before
+  the setting.
+- Cronet: a proxy is fixed when an engine is built, so there is a second engine
+  (`CronetHolder.torEngine`) with the tunnel as its only way out
+  (`ALL_PROXIES_FAILED_BEHAVIOR_DISALLOW_DIRECT`), no QUIC, and its cache in memory. It is built
+  again when the port changes, and `cronetStallMs` counts double on it.
+- WebViews: `WebTor` sets the app-wide proxy (`ProxyController`) to the tunnel with no direct
+  fallback, before a page is opened. Until it is in place `GooglePageView` opens nothing and
+  `shouldInterceptRequest` answers empty. A WebView without `PROXY_OVERRIDE` opens no Google page.
+- A request waits up to 8 s (`START_WAIT_MS`) from the moment Tor began to connect. After that it
+  fails at once until Tor is connected. A search takes the failure as a refusal (5.6): the open
+  search answers and a card says Tor is not connected. It starts no hold, since Google refused
+  nothing. A route is the open router's, and a card says it has no live traffic. After 45 s the
+  setting says Tor cannot be reached; it is still tried.
+- Google turns some exits away (HTTP 403, a 429 or the sorry page). The request is asked once more
+  on another path (`GoogleViaTor.renewed`: Tor's `NEWNYM`, a new engine, idle connections closed),
+  at most every 15 s. A 403 after that is a `GoogleRefusedException`. A photo's 403 is about the
+  photo and is handed on.
+- Turning it on or off starts a new Google session, so the one known from one address does not turn
+  up at the other.
+- Measured 2026-12-24 from a laptop with the app's own requests: 29 of 30 paths gave real places
+  and routes, 1 was refused with a 403. Most answers took 1 to 2.5 s (directly 1 to 2 s), a few 10
+  to 12 s.
+- Not covered: what Android itself asks Google (Play services, a Private DNS of Google's), and a
+  link the user opens in a browser or in Google Maps.
+- Tor's library has no build for 32-bit x86, and a build without the per-chip split leaves out
+  x86_64 too. The row is not shown there (`TorLink.supported`).
+
 ### 2.2 Module tree
 
 The main classes by package. Parentheses name a class inside the preceding file.
@@ -199,7 +248,7 @@ The main classes by package. Parentheses name a class inside the preceding file.
     transit/OsmStations   OSM's stations from the baked station table; which stops are one station
     CategoryFilter        content gating
     tiles/                map style catalog
-  net/            GoogleTransport (the Cronet hook, AgedSession)
+  net/            GoogleTransport (the Cronet hook, AgedSession), GoogleViaTor
   location/       LocationProvider (AOSP), HeadingProvider, MotionProvider, SpeedKalman,
                   AlongRouteFilter, DemoTrace
   nav/            NavEngine (pure), NavSession, NavReplay, RouteProjection, RouteBar,
@@ -234,8 +283,8 @@ The main classes by package. Parentheses name a class inside the preceding file.
                   WebPhotoFetcher, WebPopularTimesFetcher, WebReviewsFetcher,
                   WebStopDeparturesFetcher), ReviewsPanel, WebViewIdentity,
                   WebViewCookieJar, WebProxy, SessionRotation, GoogleStanding,
-                  GoogleTelemetry
-  net/            CronetTransport, SearchRefusalSim
+                  GoogleTelemetry, WebTor
+  net/            CronetTransport, SearchRefusalSim, TorLink
   offline/        ObfStore, RegionCatalog, RegionPolys, PoiPackStore, PlacesTileStore
                   (PmtilesRegionStore, BasemapTileStore), PlacesArchiveSearch,
                   PmtilesReader, PmtilesPatch, PmtilesCompact, OverlayTileStore,
@@ -268,7 +317,7 @@ The main classes by package. Parentheses name a class inside the preceding file.
   They are `AppFont`, `AppLocale`, `AppTheme`, `BikeSafe`, `BuildingDebug`, `BuildingOverlay`,
   `Buildings3d`, `CategoryChipsPref`, `ContactsSearch`, `DetailsRetry`, `DynamicColor`,
   `FasterRouteAuto`, `Flock`, `FlockDetour`, `FlockNavAlert`, `FlockRouteAlert`,
-  `FullPlaceLoad`, `GoogleFree`, `HideAdult`, `HideExternalLinks`, `HouseNumbers`,
+  `FullPlaceLoad`, `GoogleFree`, `HideAddress`, `HideAdult`, `HideExternalLinks`, `HouseNumbers`,
   `LayersButton`, `LimitDropAlert`, `LinkAction`, `LiveReviews`, `LoadPhotos`, `LockScreenNav`,
   `MapColors`, `MapPoiPrefs`, `MapTilt`, `NavEndConfirm`, `NavNorthUp`, `NorthLock`, `NowPlaying`, `OfflinePlaces`, `Onboarding`,
   `OpenNowDefault`, `OtherLocationsAuto`, `PageTransitions`, `ParkingButton`, `PauseInBar`, `PhotosOnTap`,
@@ -277,8 +326,8 @@ The main classes by package. Parentheses name a class inside the preceding file.
   `SimLocation`, `SmoothZoom`, `SpeechPreload`, `SpeedCamWarn`, `SpeedCams`, `SpeedDisplay`,
   `SpeedingAlert`, `SpokenDetail`, `SpokenRoadNames`, `StartView`, `TollPass`, `TollWarning`, `Topography`, `Traffic`,
   `TransitLayer`, `TurnDeclutterPref`, `UiScale`, `Units`, `VoiceSearch`, `WhatsNew`.
-- `MemoryPressure`, `PipMode`, `ConstrainedNetwork` and `DriveAlerts` hold runtime state, not a
-  pref. `DriveAlerts` starts on first use (4.7, Alerts from the fixes).
+- `MemoryPressure`, `PipMode`, `ConstrainedNetwork`, `TorLink` and `DriveAlerts` hold runtime
+  state, not a pref. `DriveAlerts` starts on first use (4.7, Alerts from the fixes).
 - One view model. `MapViewModel` owns `MapUiState` and delegates navigation to `NavController`
   through `NavController.Host`. Nav code never reaches into the view model. Anything an
   init-time collector touches is declared above `init`: `viewModelScope` is `Main.immediate`,
@@ -715,7 +764,8 @@ All three also send `User-Agent`, `Accept-Language`, `Sec-CH-UA`, `Sec-CH-UA-Mob
 (`GoogleUsage.isGoogle`: google.com, googleapis.com, gstatic.com, googleusercontent.com,
 ggpht.com) to `app/net/CronetTransport`, Chromium's network stack (dial `useCronet`, default
 on). Everything else stays on OkHttp. So does a Google request when Cronet is off, cannot be
-built, or throws before answering.
+built, or throws before answering. With "Hide my internet address from Google" on, both go through
+Tor (2.1).
 
 OkHttp's handshake identifies OkHttp whatever the user agent says. Measured 2026-09-23 on
 tls.peet.ws (JA4, then the HTTP/2 fingerprint):

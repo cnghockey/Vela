@@ -1,6 +1,8 @@
 package app.vela.core.net
 
+import app.vela.core.data.google.GoogleRefusedException
 import okhttp3.Interceptor
+import okhttp3.Response
 import java.io.IOException
 
 /**
@@ -62,6 +64,7 @@ object GoogleTransport {
     val hook = Interceptor { chain ->
         val t = interceptor
         val request = chain.request()
+        GoogleViaTor.check(request.url.host)
         if (!GoogleUsage.isGoogle(request.url.host)) return@Interceptor chain.proceed(request)
         val kind = request.tag(GoogleUsage.Kind::class.java)?.name
             ?: GoogleUsage.kindOf(request.url.host, request.url.encodedPath, request.url.encodedQuery)
@@ -73,15 +76,27 @@ object GoogleTransport {
             if (kind != "images" || ms() >= SLOW_IMAGE_MS) NetTimes.request("$kind $before$end, ${ms()} ms")
         }
         try {
-            val answer = if (t == null) chain.proceed(request) else try {
-                t.intercept(chain).also { note("cronet ${it.protocol} ${it.code}") }
-            } catch (e: IOException) {
-                if (chain.call().isCanceled()) throw e
-                before = "(${e.message?.take(120)} at ${ms()} ms) "
-                null
-            } ?: chain.proceed(request) // the transport failed before answering: OkHttp carries this one
-            if (t == null || before.isNotEmpty()) note("okhttp ${answer.protocol} ${answer.code}")
-            answer
+            fun send(): Response {
+                before = if (GoogleViaTor.on) "tor " else ""
+                val answer = if (t == null) null else try {
+                    t.intercept(chain).also { note("cronet ${it.protocol} ${it.code}") }
+                } catch (e: IOException) {
+                    if (chain.call().isCanceled()) throw e
+                    before += "(${e.message?.take(120)} at ${ms()} ms) "
+                    null
+                }
+                // No transport, or it failed before answering: OkHttp carries this one.
+                return answer ?: chain.proceed(request).also { note("okhttp ${it.protocol} ${it.code}") }
+            }
+            val sentOn = GoogleViaTor.epoch()
+            val answer = send()
+            // A photo's 403 is about the photo.
+            if (kind == "images" || !GoogleViaTor.carries(request.url.host) || !GoogleViaTor.turnedAway(answer)) return@Interceptor answer
+            // Google turned this Tor exit away: once more by another one.
+            val last = if (GoogleViaTor.renewed(sentOn)) { answer.close(); send() } else answer
+            if (last.code != 403) return@Interceptor last
+            last.close()
+            throw GoogleRefusedException("HTTP 403 for this Tor exit")
         } catch (e: IOException) {
             // Canceled by the app is not a failure; a call past its own deadline reads as canceled too.
             if (!chain.call().isCanceled() || ms() >= SLOW_IMAGE_MS) note("failed: ${NetTimes.why(e)}")

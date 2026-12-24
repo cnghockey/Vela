@@ -136,6 +136,34 @@ class SearchRefusalTest {
         assertEquals(listOf("/s"), asked)
     }
 
+    /** "Hide my internet address from Google" with Tor not connected: the open search answers, and
+     *  the next search asks again at once, since Google refused nothing. */
+    @Test fun torNotConnectedIsARefusalThatHoldsNothing() {
+        val source = source { throw app.vela.core.net.TorNotConnectedException() }
+        refused { source.search("pizza", at) }
+        refused { source.suggest("piz", at) }
+        assertFalse(SearchRefusal.held())
+        assertTrue("both were tried", asked.containsAll(listOf("/search", "/s")))
+    }
+
+    /** Not asked is not opened: the start page is asked for again once Tor is connected. */
+    @Test fun theStartPageWaitsForTor() {
+        var connected = false
+        var opened = 0
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            if (!connected) throw app.vela.core.net.TorNotConnectedException()
+            opened++
+            reply(chain.request(), 200)
+        }.build()
+        val session = GoogleSession(http, CalibrationStore(context(), http))
+        session.warm()
+        connected = true
+        session.warm()
+        assertEquals(1, opened)
+        session.warm()
+        assertEquals("once per session", 1, opened)
+    }
+
     @Test fun anEmptyAnswerIsNoResultsAndNotARefusal() {
         val source = source { reply(it, 200, empty) }
         val r = runBlocking { source.search("pizza", at) }

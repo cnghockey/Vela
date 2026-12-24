@@ -84,6 +84,9 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         // Before super.onCreate injects anything: a dial read while the graph is built (the
         // fan-out's ambientFanoutPermits) takes the adb override too.
         app.vela.ui.AppTune.install()
+        // Before super.onCreate builds the first HTTP client: a client keeps the proxy rule it finds then.
+        app.vela.core.net.GoogleViaTor.install()
+        app.vela.ui.HideAddress.init(this) // "Hide my internet address from Google", off by default
         super.onCreate()
         // The releases this build updates from must have ITS app id, or Android installs a second app beside it.
         // app.vela.dev = the update to Vela Test; any other id = NavSTR as its own app.
@@ -150,6 +153,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         // A Google session answered with HTTP 400 is replaced the way the Settings button does it.
         app.vela.core.data.google.SessionHeal.startNew = { app.vela.web.SessionRotation.startNewNow(this, byHand = false) }
         app.vela.net.CronetHolder.init(this)
+        app.vela.core.net.GoogleViaTor.newPath = { app.vela.net.TorLink.newPath(); http.connectionPool.evictAll() }
         app.vela.core.net.GoogleTransport.interceptor = app.vela.net.Session400Sim(
             app.vela.net.SearchRefusalSim(app.vela.net.CronetTransport(http.cookieJar, app.vela.web.WebViewCookieJar())),
         )

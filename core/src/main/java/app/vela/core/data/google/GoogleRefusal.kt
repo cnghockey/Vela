@@ -14,4 +14,4 @@ object GoogleRefusal {
 }
 
 /** A Google request [GoogleRefusal] refused. Not drift: the reply says nothing about the shapes. */
-class GoogleRefusedException(where: String) : java.io.IOException("Google refused the request: $where")
+open class GoogleRefusedException(where: String) : java.io.IOException("Google refused the request: $where")

@@ -39,8 +39,61 @@ object CronetHolder {
 
     fun init(context: Context) { appContext = context.applicationContext }
 
+    /** The engine whose every connection goes through Tor's tunnel, and the port it was built for. */
+    @Volatile private var tor: Pair<Int, CronetEngine>? = null
+    /** The port an engine could not be built for: not tried again for every request. */
+    @Volatile private var torFailed = 0
+    /** Cronet asks here, not on its own network thread, whether it may use the tunnel. */
+    private val tunnelAsks by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "cronet-tor").apply { isDaemon = true } } }
+
+    /**
+     * The engine for "Hide my internet address from Google" ([app.vela.core.net.GoogleViaTor]). A
+     * proxy is fixed when an engine is built, so it is one of its own: the tunnel is its only way
+     * out (`ALL_PROXIES_FAILED_BEHAVIOR_DISALLOW_DIRECT`), without QUIC, which Tor cannot carry, and
+     * with its cache in memory, so nothing Google tagged on the direct connection is shown on this
+     * one. Null while Tor is not connected or this Cronet cannot use a proxy; the caller's OkHttp
+     * request then goes through the tunnel or fails.
+     */
+    private fun torEngine(): CronetEngine? {
+        val port = app.vela.core.net.GoogleViaTor.port
+        if (port == 0 || failed || port == torFailed || !::appContext.isInitialized) return null
+        tor?.let { (p, e) -> if (p == port) return e }
+        return synchronized(this) {
+            tor?.takeIf { it.first == port }?.second ?: runCatching {
+                val connect = object : org.chromium.net.Proxy.HttpConnectCallback() {
+                    override fun onBeforeRequest(request: Request) = request.proceed(emptyList())
+                    override fun onResponseReceived(headers: List<android.util.Pair<String, String>>, status: Int) = RESPONSE_ACTION_PROCEED
+                }
+                val tunnel = org.chromium.net.Proxy.createHttpProxy(org.chromium.net.Proxy.SCHEME_HTTP, "127.0.0.1", port, tunnelAsks, connect)
+                org.chromium.net.ExperimentalCronetEngine.Builder(appContext)
+                    .enableNetworkQualityEstimator(true)
+                    .enableHttp2(true).enableQuic(false).enableBrotli(true)
+                    .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_IN_MEMORY, 16L * 1024 * 1024)
+                    .setProxyOptions(org.chromium.net.ProxyOptions.fromProxyList(listOf(tunnel), org.chromium.net.ProxyOptions.ALL_PROXIES_FAILED_BEHAVIOR_DISALLOW_DIRECT))
+                    .build()
+            }.onSuccess { Log.i(TAG, "engine ${it.versionString} through Tor") }
+                .onFailure { torFailed = port; Log.w(TAG, "no engine through Tor, staying on OkHttp", it) }
+                .getOrNull()
+                ?.also { retire(tor); tor = port to it }
+        }
+    }
+
+    /** Forgets the Tor engine, so the next request opens new connections on a new way out. Requests
+     *  under way keep theirs. */
+    fun dropTor() = synchronized(this) { retire(tor); tor = null }
+
+    /** An engine holds threads until it is shut down, which it refuses while a request runs. The
+     *  longest one, an image, has a deadline of 45 s. */
+    private fun retire(old: Pair<Int, CronetEngine>?) {
+        val e = old?.second ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            Thread { runCatching { e.shutdown() }.onFailure { Log.i(TAG, "an engine through Tor stays open: ${it.message}") } }.start()
+        }, 60_000)
+    }
+
     /** The shared engine, built on first use (off the main thread: callers are network threads). */
     fun engine(): CronetEngine? {
+        if (app.vela.core.net.GoogleViaTor.on) return torEngine()
         engine?.let { return it }
         if (failed || !::appContext.isInitialized) return null
         return synchronized(this) {
@@ -87,7 +140,7 @@ object CronetHolder {
 
     /** Downlink and RTT for [host] from the estimator, or null while it has no estimate. */
     fun netHints(host: String): Pair<String?, String?> {
-        val e = engine ?: return null to null
+        val e = (if (app.vela.core.net.GoogleViaTor.on) tor?.second else engine) ?: return null to null
         val noise = hintNoise.getOrPut(host) { 0.9 + kotlin.random.Random.nextDouble() * 0.2 }
         val kbps = runCatching { e.downstreamThroughputKbps }.getOrDefault(-1)
         val rtt = runCatching { e.httpRttMs }.getOrDefault(-1)
@@ -158,7 +211,9 @@ class CronetTransport(
         // The OkHttp call's own deadline (12 s on the shared client) still bounds the wait. A request
         // that goes silent is given up long before it, so OkHttp has the time to carry it (StallGuard).
         val limitMs = chain.call().timeout().timeoutNanos().takeIf { it > 0 }?.let { it / 1_000_000 } ?: 30_000L
-        val stallMs = AppTune.value("cronetStallMs", app.vela.core.net.StallGuard.STALL_MS.toDouble()).toLong().coerceIn(1_000L, 60_000L)
+        // Tor's paths are slower to start moving: twice the wait.
+        val stallMs = AppTune.value("cronetStallMs", app.vela.core.net.StallGuard.STALL_MS.toDouble()).toLong().coerceIn(1_000L, 60_000L) *
+            (if (app.vela.core.net.GoogleViaTor.on) 2 else 1)
         when (watch.await(done, stallMs, limitMs) { chain.call().isCanceled() }) {
             app.vela.core.net.StallGuard.End.DONE -> if (error == null) guard.answered()
             app.vela.core.net.StallGuard.End.STALLED -> { val at = stage(urlReq); urlReq.cancel(); throw IOException("cronet stalled, stage $at") }

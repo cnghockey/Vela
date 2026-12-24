@@ -74,7 +74,8 @@ object NetHealth {
             chain.proceed(chain.request())
         } catch (e: java.io.IOException) {
             val now = System.currentTimeMillis()
-            if (unreachable(e, now - askedMs)) noteUnreachable(now)
+            // A Google request that Tor could not carry says nothing about the phone's own connection.
+            if (unreachable(e, now - askedMs) && !GoogleViaTor.carries(chain.request().url.host)) noteUnreachable(now)
             throw e
         }
         record()

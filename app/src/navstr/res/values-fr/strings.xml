@@ -17,4 +17,15 @@
     <string name="closed_road_keep">Garder ce trajet</string>
     <string name="closed_road_ahead">Route fermée plus loin : %1$s.</string>
     <string name="closed_road_no_way">Impossible d\'obtenir un détour. Votre trajet reste le même.</string>
+    <string name="hide_address">Cacher mon adresse Internet à Google</string>
+    <string name="hide_address_hint">Ce que NavSTR demande à Google passe par Tor, un réseau gratuit qui cache d\'où vient une demande. Google voit toujours la recherche ou le trajet, mais pas votre adresse Internet. Tout le reste passe comme avant. Google répond un peu plus lentement et refuse de temps en temps. Quand Tor n\'est pas connecté, NavSTR ne demande rien à Google : la recherche et les itinéraires utilisent les données cartographiques ouvertes.</string>
+    <string name="hide_address_connecting">Connexion à Tor…</string>
+    <string name="hide_address_connecting_percent">Connexion à Tor : %1$d %%</string>
+    <string name="hide_address_connected">Connecté. Google voit l\'adresse d\'un ordinateur de Tor, pas la vôtre.</string>
+    <string name="hide_address_unreachable">Impossible de joindre Tor. Pour l\'instant, NavSTR ne demande rien à Google : la recherche et les itinéraires utilisent les données cartographiques ouvertes. NavSTR continue d\'essayer.</string>
+    <string name="hide_address_unsupported">Tor ne fonctionne pas avec la puce de ce téléphone, alors NavSTR ne demande rien à Google. Désactivez cette option pour utiliser Google de nouveau.</string>
+    <string name="hide_address_search">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google. Réessayez dans une minute.</string>
+    <string name="hide_address_search_open">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google. Ces résultats viennent des données cartographiques ouvertes.</string>
+    <string name="hide_address_search_none">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google, et les données cartographiques ouvertes n\'ont rien pour « %1$s ».</string>
+    <string name="hide_address_route">Google n\'a pas répondu par Tor, alors ce trajet n\'a pas de trafic en temps réel.</string>
 </resources>

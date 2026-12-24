@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import java.math.BigInteger
+import kotlinx.coroutines.launch
 
 /**
  * **Google's live reviews panel, embedded** — a VISIBLE WebView showing the place's own
@@ -182,7 +183,7 @@ private fun buildPanelWebView(
     onHistogramParsed: (List<Int>) -> Unit,
     onChipsParsed: (List<PanelChip>) -> Unit,
 ): WebView {
-    val wv = WebView(ctx)
+    val wv = GooglePageView(ctx)
     val feedCalls = java.util.concurrent.atomic.AtomicInteger()
     var consoleErrors = 0
     wv.settings.javaScriptEnabled = true
@@ -463,6 +464,7 @@ private fun buildPanelWebView(
     wv.addJavascriptInterface(bridge, JsNames.panel)
     wv.webViewClient = object : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+            if (WebTor.blocked) return BlockedHosts.empty()
             // The review feed is a batchexecute RPC (rpcids=qv9Egd, 2026-09-13); one line per call
             // so a page that never fetches it (Google withholding the feed) shows in logcat.
             request?.url?.toString()?.let { u ->
@@ -525,7 +527,10 @@ private fun buildPanelWebView(
     }
     panelDiag("open hl=${WebReviewsFetcher.reviewsHl()} region=${DiagRegion.of(ctx)} full=$fullScreen webview=${androidx.webkit.WebViewCompat.getCurrentWebViewPackage(ctx)?.versionName}", "cid=$cid")
     app.vela.core.net.GoogleUsage.record("page: all reviews")
-    wv.loadUrl(app.vela.core.config.CalibrationStore.latest.placePage(cid, WebReviewsFetcher.reviewsHl()))
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+        WebTor.prepare()
+        if (WebTor.blocked) onFail() else wv.loadUrl(app.vela.core.config.CalibrationStore.latest.placePage(cid, WebReviewsFetcher.reviewsHl()))
+    }
     return wv
 }
 

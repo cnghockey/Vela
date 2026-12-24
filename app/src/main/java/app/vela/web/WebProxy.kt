@@ -99,7 +99,8 @@ object WebProxy {
             return empty(req)
         }
         if (!on()) return null
-        val s = stream ?: CronetHolder.engine()?.let { WebStreamProxy(it, jar).also { p -> stream = p } } ?: return null
+        val engine = CronetHolder.engine() ?: return null
+        val s = stream?.takeIf { it.engine === engine } ?: WebStreamProxy(engine, jar).also { stream = it }
         if (req.method.equals("GET", true)) return runCatching { s.fetch(req) }.getOrNull()
         // CORS preflights go out the same way, so the WebView never asks Google anything itself.
         if (req.method.equals("OPTIONS", true) && isGoogle(host)) {

@@ -3038,6 +3038,8 @@ class GoogleMapsDataSource @Inject constructor(
         SearchRefusal.check()
         return try {
             get(url, refusals = SearchRefusal.on(), heal = heal)
+        } catch (e: app.vela.core.net.TorNotConnectedException) {
+            throw e // nothing was sent, so there is nothing to hold back from
         } catch (e: GoogleRefusedException) {
             SearchRefusal.refused()
             android.util.Log.i("VelaSearch", "Google refused search (${e.message}); open search for ${SearchRefusal.holdMs() / 1000} s")
@@ -3116,6 +3118,8 @@ class GoogleMapsDataSource @Inject constructor(
             val feed = parser.parse(getSearch(url, kind = "reviews"))?.let { f -> f.copy(nextToken = f.nextToken?.let(parser::searchToken)) }
             diag.record("reviews", "search${if (pageToken.isNotEmpty()) " page" else ""}: ${feed?.reviews?.size ?: -1} review(s)${if (feed?.nextToken != null) ", more to come" else ", end of list"}")
             feed to false
+        } catch (e: app.vela.core.net.TorNotConnectedException) {
+            null to true
         } catch (e: GoogleRefusedException) {
             SearchRefusal.refused()
             android.util.Log.i("VelaSearch", "Google refused search reviews (${e.message}); open search for ${SearchRefusal.holdMs() / 1000} s")

@@ -71,12 +71,14 @@ object SessionRotation {
     /** "Start a new Google session now", and the same after Google answers the session with HTTP
      *  400 (core `SessionHeal`, [byHand] false, on a network thread). The next Google request opens
      *  the start page again first (`GoogleSession.ensure`). */
-    fun startNewNow(context: Context, byHand: Boolean = true) {
+    fun startNewNow(context: Context, byHand: Boolean = true) = startNewNow(context, if (byHand) "by hand" else "after HTTP 400")
+
+    fun startNewNow(context: Context, why: String) {
         rotate(context, engineStarted = true)
         appJar?.reset()
         app.vela.core.data.google.SessionHeal.began()
         prefs(context).edit().putLong(KEY_STARTED, System.currentTimeMillis()).apply()
-        android.util.Log.i("VelaSession", "new Google session (${if (byHand) "by hand" else "after HTTP 400"})")
+        android.util.Log.i("VelaSession", "new Google session ($why)")
     }
 
     /** True once after a rotation: the first Google WebView built afterwards clears its HTTP cache. */

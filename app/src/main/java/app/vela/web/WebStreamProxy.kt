@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  * without one every Google script bundle was downloaded again on every page load). v1 buffered the
  * whole body first and read 2-3x slower on the 4a.
  */
-class WebStreamProxy(private val engine: CronetEngine, private val cookies: okhttp3.CookieJar) {
+class WebStreamProxy(val engine: CronetEngine, private val cookies: okhttp3.CookieJar) {
     private val executor = Executors.newCachedThreadPool { r -> Thread(r, "webproxy-cb").apply { isDaemon = true } }
 
     private class Body(val what: String) : InputStream() {

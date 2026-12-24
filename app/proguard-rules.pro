@@ -20,6 +20,11 @@
 -keep class org.cashudevkit.** { *; }
 -dontwarn java.awt.**
 
+# Tor (net/TorLink). Its native side finds TorService's methods and fields by name, and the
+# library ships no rules for R8.
+-keep class org.torproject.jni.** { *; }
+-keep class net.freehaven.tor.control.** { *; }
+
 # Cronet from 159 refers to a platform class newer than compileSdk 37, which it only uses on a
 # device that has it. scripts/build-cronet-aar.sh puts the same rule in AARs it packs; the ones
 # already on the cronet-runtime release lack it.
