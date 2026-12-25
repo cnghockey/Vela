@@ -729,6 +729,7 @@ class MapViewModel @Inject constructor(
                 }
             }.distinctUntilChanged { a, b -> a?.polyline === b?.polyline }.collectLatest { r -> if (r != null) askClosedRoad(r) }
         }
+        watchTor()
         // The zap wallet collects what other drivers sent: a little after the start, then at the
         // end of each drive.
         viewModelScope.launch {
@@ -3261,6 +3262,34 @@ class MapViewModel @Inject constructor(
             }
             refreshConnectivity?.invoke()
             flashStatus(appContext.getString(if (ok) R.string.mapvm_back_online else R.string.mapvm_still_offline))
+        }
+    }
+
+    /** Follows "Tor: hide my IP from Google": when Google can be asked again, a route without live
+     *  traffic is asked for again at once, and a choice to go on without Tor ends with the trip. */
+    private fun watchTor() {
+        val tor = app.vela.ui.HideAddress
+        viewModelScope.launch {
+            var asked = false
+            androidx.compose.runtime.snapshotFlow { tor.asks to (tor.paused.value || app.vela.net.TorLink.state.value == app.vela.net.TorLink.State.CONNECTED) }
+                .distinctUntilChanged().collect { (asks, google) ->
+                    if (asks && !asked && _state.value.navigating) app.vela.car.CarBridge.toast(appContext.getString(R.string.tor_card_car))
+                    if (google) {
+                        val s = _state.value
+                        if (asked && !tor.paused.value) flashStatus(appContext.getString(R.string.tor_card_back))
+                        if (s.navigating) navSession.onNetworkBack(googleBack = true)
+                        else if (s.directionsOpen && !pickedByHand && tor.noTraffic(s.travelMode, s.routes)) route(s.travelMode)
+                    }
+                    asked = asks
+                }
+        }
+        viewModelScope.launch {
+            var drove = false
+            kotlinx.coroutines.flow.combine(_state.map { it.navigating }.distinctUntilChanged(), app.vela.ui.AppVisibility.foreground) { nav, front -> nav to front }
+                .collect { (nav, front) ->
+                    if (!nav && (drove || !front)) tor.comeBack(appContext)
+                    drove = nav
+                }
         }
     }
 
@@ -8189,7 +8218,8 @@ class MapViewModel @Inject constructor(
                 // A fetch that found nothing must not leave the Start-pill auto-start armed for
                 // the next, unrelated Directions request.
                 if (routes.isEmpty()) autoStartOnRoute = false
-                if (app.vela.ui.HideAddress.missedTraffic(mode, routes)) showStatus(appContext.getString(R.string.hide_address_route))
+                // While Tor is not connected its own card says so, and stays (TorCard).
+                if (app.vela.ui.HideAddress.missedTraffic(mode, routes) && !app.vela.core.net.GoogleViaTor.waiting) showStatus(appContext.getString(R.string.hide_address_route))
                 shownDuration(routes)?.let { publishModeEta(etaKey, mode, formatDuration(it)) }
                 prefetchModeEtas(etaKey, origin, dest, stops, s.avoidTolls, s.avoidHighways, s.avoidFerries, s.directionsTimeMode, s.directionsTimeEpochSec, except = mode)
                 val flockEpoch = cameraRoutePlan.epoch

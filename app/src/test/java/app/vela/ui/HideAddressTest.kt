@@ -8,6 +8,7 @@ import app.vela.core.data.RoutingPrefs
 import app.vela.core.model.Route
 import app.vela.core.model.TravelMode
 import app.vela.core.net.GoogleViaTor
+import app.vela.net.TorLink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +40,17 @@ class HideAddressTest {
         RoutingPrefs.googleTraffic = true
         NoGoogle.enabled = true
         assertFalse("Google is off altogether", HideAddress.missedTraffic(TravelMode.DRIVE, bare))
+    }
+
+    @Test fun theCardAsksOnlyWhenGoogleWasNeededAndTorCouldBeThere() {
+        fun asks(uses: Boolean = true, missed: Boolean = true, online: Boolean = true, state: TorLink.State = TorLink.State.UNREACHABLE) =
+            HideAddress.asks(uses, missed, online, state)
+        assertTrue(asks())
+        assertTrue("it stays while Tor tries", asks(state = TorLink.State.CONNECTING))
+        assertFalse("the setting is off, or the user goes on without", asks(uses = false))
+        assertFalse("Google was not needed", asks(missed = false))
+        assertFalse("no network: Tor has nothing to do with it", asks(online = false))
+        for (s in listOf(TorLink.State.CONNECTED, TorLink.State.OFF, TorLink.State.UNSUPPORTED)) assertFalse("$s", asks(state = s))
     }
 
     /** What the phone keeps, as a map. */

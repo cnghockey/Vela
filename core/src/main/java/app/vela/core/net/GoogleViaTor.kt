@@ -39,6 +39,9 @@ object GoogleViaTor {
     /** Makes Tor use another way out for new connections (set by the app; any thread). */
     @Volatile var newPath: (() -> Unit)? = null
 
+    /** Called when a Google request was not sent because Tor is not connected (set by the app; any thread). */
+    @Volatile var onMissed: (() -> Unit)? = null
+
     /** How long after Tor began to connect a request still waits for it. A start with Tor's saved
      *  directory takes a few seconds; a first one takes longer, and the open sources answer. */
     const val START_WAIT_MS = 8_000L
@@ -110,8 +113,8 @@ object GoogleViaTor {
     /** Throws before a Google request is sent while Tor is not connected. */
     fun check(host: String) {
         if (!carries(host)) return
-        val there = try { ready() } catch (e: InterruptedException) { Thread.currentThread().interrupt(); false }
-        if (!there) throw TorNotConnectedException()
+        val there = try { ready() } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw TorNotConnectedException() }
+        if (!there) { onMissed?.invoke(); throw TorNotConnectedException() }
     }
 
     /** [check] as an interceptor, for a client without [GoogleTransport.hook]. */
@@ -149,5 +152,5 @@ object GoogleViaTor {
     }
 
     /** Tests: back to the start. */
-    internal fun reset() = synchronized(lock) { on = false; port = 0; connectingSince = 0; epoch = 0; renewedAt = null; newPath = null }
+    internal fun reset() = synchronized(lock) { on = false; port = 0; connectingSince = 0; epoch = 0; renewedAt = null; newPath = null; onMissed = null }
 }

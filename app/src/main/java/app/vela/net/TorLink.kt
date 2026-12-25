@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import app.vela.core.net.GoogleViaTor
+import app.vela.core.net.NetTimes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -36,7 +38,8 @@ import java.io.IOException
  * while it connects and once a minute after that. A new network (home Wi-Fi to cell) closes its
  * connections and opens them again: left alone, Tor keeps waiting on the ones the old network took
  * with it, and measured on a laptop the restart costs 1 to 2 s. The tunnel's port is another one
- * after that.
+ * after that. When it gets nowhere all the same, [TorPatience] says when to help it, up to a new
+ * start of Tor, which is also what [retry] asks for.
  */
 object TorLink {
     enum class State { OFF, CONNECTING, CONNECTED, UNREACHABLE, UNSUPPORTED }
@@ -46,10 +49,19 @@ object TorLink {
     /** How far Tor's start is, 0 to 100. */
     val percent = mutableStateOf(0)
 
+    /** Whether the phone has had a network for [SETTLE_MS]. Tor connects to a new one within 2 s,
+     *  and a card that comes and goes in that time cannot be read. */
+    val online = mutableStateOf(true)
+
+    /** Something was not asked of Google since Tor was last connected ([GoogleViaTor.onMissed]). */
+    val missed = mutableStateOf(false)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var service: TorService? = null
+    private val patience = TorPatience()
+    @Volatile private var again = false
 
     /** Is Tor's library in this APK? It has none for 32-bit x86. */
     fun supported(context: Context): Boolean =
@@ -61,8 +73,11 @@ object TorLink {
         val app = context.applicationContext
         if (!supported(app)) { state.value = State.UNSUPPORTED; return }
         GoogleViaTor.connecting()
+        GoogleViaTor.onMissed = { missed.value = true }
         state.value = State.CONNECTING
         percent.value = 0
+        again = false
+        patience.begin(now())
         job = scope.launch {
             while (isActive) {
                 try {
@@ -71,10 +86,20 @@ object TorLink {
                     throw e
                 } catch (e: Throwable) { // a library that does not load is an Error
                     Log.w(TAG, "Tor stopped: ${e.message}")
+                    NetTimes.request("tor stopped: ${NetTimes.why(e)}")
                 }
-                GoogleViaTor.lost()
-                state.value = State.UNREACHABLE
-                delay(RESTART_MS)
+                ensureActive()
+                if (again) {
+                    GoogleViaTor.connecting()
+                    percent.value = 0
+                    state.value = State.CONNECTING
+                } else {
+                    GoogleViaTor.lost()
+                    state.value = State.UNREACHABLE
+                    val until = now() + RESTART_MS
+                    while (!again && now() < until) withTimeoutOrNull(until - now()) { wake.receive() }
+                }
+                again = false
             }
         }
     }
@@ -85,6 +110,18 @@ object TorLink {
         job = null
         GoogleViaTor.lost()
         state.value = State.OFF
+        missed.value = false
+    }
+
+    /** "Reconnect": starts Tor again from the beginning. */
+    @Synchronized
+    fun retry() {
+        if (job?.isActive != true) return
+        patience.begin(now())
+        percent.value = 0
+        state.value = State.CONNECTING
+        again = true
+        wake.trySend(Unit)
     }
 
     /** A new way out for new connections. The ones open now keep theirs, so they are dropped too. */
@@ -120,36 +157,52 @@ object TorLink {
             // Called on the thread that also reads Tor's answers, so it must not ask anything itself.
             control.addRawEventListener(RawEventListener { _, _ -> wake.trySend(Unit) })
             runCatching { networks?.registerDefaultNetworkCallback(changes) }
+            fun reopen() {
+                control.setConf("DisableNetwork", "1")
+                if (changes.online) control.setConf("DisableNetwork", "0")
+            }
             var since = now()
+            var settled = since
             while (true) {
+                if (again) throw IOException("asked to start again")
                 if (changes.take()) {
                     if (changes.online) GoogleViaTor.connecting() else GoogleViaTor.lost()
-                    control.setConf("DisableNetwork", "1")
-                    if (changes.online) control.setConf("DisableNetwork", "0")
+                    NetTimes.request(if (changes.online) "tor: another network" else "tor: no network")
+                    reopen()
                     since = now()
+                    settled = since + SETTLE_MS
+                    patience.begin(since)
                 }
+                online.value = changes.online && now() >= settled
                 val ready = control.getInfo("status/circuit-established") == "1"
                 val port = if (ready) TorAnswers.port(control.getInfo("net/listeners/httptunnel")) else 0
                 if (port > 0) {
                     // Under the lock of stop(): a run that was just ended must not say it is connected.
                     synchronized(this) {
                         if (!me.isActive) throw CancellationException()
-                        if (GoogleViaTor.port != port) Log.i(TAG, "connected after ${now() - since} ms")
+                        if (GoogleViaTor.port != port) {
+                            Log.i(TAG, "connected after ${now() - since} ms")
+                            NetTimes.request("tor connected ${now() - since} ms")
+                        }
                         GoogleViaTor.connected(port)
                         state.value = State.CONNECTED
+                        missed.value = false
                     }
                     // Asked now and then all the same: a Tor that died says nothing.
                     withTimeoutOrNull(ALIVE_MS) { wake.receive() }
                     since = now()
+                    patience.begin(since)
                     continue
                 }
-                if (state.value == State.CONNECTED) { if (changes.online) GoogleViaTor.connecting(); Log.i(TAG, "connection lost") }
+                if (state.value == State.CONNECTED) { if (changes.online) GoogleViaTor.connecting(); Log.i(TAG, "connection lost"); NetTimes.request("tor lost") }
                 percent.value = TorAnswers.percent(control.getInfo("status/bootstrap-phase"))
                 val late = now() - since > GIVE_UP_MS
                 state.value = if (late || !changes.online) State.UNREACHABLE else State.CONNECTING
-                when {
-                    !changes.online -> wake.receive() // nothing to try without a network
-                    else -> withTimeoutOrNull(if (late) SLOW_LOOK_MS else LOOK_MS) { wake.receive() }
+                if (!changes.online) { wake.receive(); continue } // nothing to try without a network
+                when (patience.look(now(), percent.value)) {
+                    TorPatience.Help.NONE -> withTimeoutOrNull(if (late) SLOW_LOOK_MS else LOOK_MS) { wake.receive() }
+                    TorPatience.Help.REOPEN -> { Log.i(TAG, "no progress: opened again"); NetTimes.request("tor stuck at ${percent.value}: opened again"); reopen() }
+                    TorPatience.Help.RESTART -> { again = true; throw IOException("no progress at ${percent.value}") }
                 }
             }
         } finally {
@@ -178,6 +231,7 @@ object TorLink {
 
         @Synchronized
         override fun onLost(network: Network) {
+            if (last != null && last != network) return // the one before, and its successor is here
             online = false
             changed = true
             wake.trySend(Unit)
@@ -191,6 +245,7 @@ object TorLink {
     private const val LOOK_MS = 500L
     private const val SLOW_LOOK_MS = 5_000L
     private const val ALIVE_MS = 60_000L
+    private const val SETTLE_MS = GoogleViaTor.START_WAIT_MS
     /** From here on the setting says Tor cannot be reached. It is still tried. */
     private const val GIVE_UP_MS = 45_000L
     private const val RESTART_MS = 10_000L
@@ -206,6 +261,38 @@ object TorLink {
         DormantCanceledByStartup 1
         ReducedConnectionPadding 1
     """.trimIndent() + "\n"
+}
+
+/**
+ * When a Tor that gets nowhere is helped. It comes back from a dead network by itself within 2 s of
+ * the network's return (measured on a laptop), so this is for what no test showed: first its
+ * connections are opened again, after that it is started again, each time after a longer wait.
+ * While it loads its directory the same percent can stand for long on a slow network, and starting
+ * again would throw the load away.
+ */
+internal class TorPatience {
+    enum class Help { NONE, REOPEN, RESTART }
+
+    private var percent = -1
+    private var since = 0L
+    private var helped = 0
+
+    /** Tor is connected, or begins on another network. */
+    @Synchronized fun begin(now: Long) { percent = -1; since = now; helped = 0 }
+
+    @Synchronized fun look(now: Long, percent: Int): Help {
+        if (percent > this.percent) { this.percent = percent; since = now; return Help.NONE }
+        val wait = (FIRST_MS shl helped.coerceAtMost(3)) * (if (percent in DIRECTORY) 4 else 1)
+        if (now - since < wait) return Help.NONE
+        this.percent = -1
+        since = now
+        return if (helped++ == 0) Help.REOPEN else Help.RESTART
+    }
+
+    private companion object {
+        const val FIRST_MS = 12_000L
+        val DIRECTORY = 20..74
+    }
 }
 
 /** Tor's answers on its control connection. */

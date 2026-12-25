@@ -37,6 +37,15 @@
     <string name="hide_address_search">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google. Réessayez dans une minute.</string>
     <string name="hide_address_search_open">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google. Ces résultats viennent des données cartographiques ouvertes.</string>
     <string name="hide_address_search_none">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google, et les données cartographiques ouvertes n\'ont rien pour « %1$s ».</string>
+    <string name="tor_card_title">Tor n\'est pas connecté</string>
+    <string name="tor_card_body">Pas de trafic en temps réel pour l\'instant. NavSTR continue d\'essayer.</string>
+    <string name="tor_card_cost_driving">Sans Tor, Google voit votre IP jusqu\'à la fin de ce trajet.</string>
+    <string name="tor_card_cost">Sans Tor, Google voit votre IP jusqu\'à la fin de votre trajet ou jusqu\'à ce que vous quittiez NavSTR.</string>
+    <string name="tor_card_again">Reconnecter</string>
+    <string name="tor_card_without">Continuer sans Tor</string>
+    <string name="tor_card_back">Tor est de nouveau connecté.</string>
+    <string name="tor_card_paused">Désactivé pour ce trajet : Google voit votre IP. Tor revient à la fin du trajet ou quand vous quittez NavSTR.</string>
+    <string name="tor_card_car">Tor n\'est pas connecté : pas de trafic en temps réel</string>
     <string name="hide_address_route">Google n\'a pas répondu par Tor, alors ce trajet n\'a pas de trafic en temps réel.</string>
     <string name="mapscreen_assign_shortcut_hint">Définissez votre lieu : %1$s</string>
     <string name="assign_note">Allez sur place ou choisissez-le sur la carte. Une adresse tapée ici est cherchée uniquement sur ce téléphone : aucun serveur ne la reçoit.</string>

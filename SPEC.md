@@ -220,7 +220,22 @@ directly. A request goes through the tunnel or fails with `TorNotConnectedExcept
   reports a change, every half second while it connects, and once a minute after that. When the
   phone changes networks, `DisableNetwork` goes on and off, which closes what the old network took
   along: 0.8 to 1.7 s on a laptop, against a wait for each dead connection. The port is another one
-  after that. A start with Tor's saved directory took 1.8 s there.
+  after that. A start with Tor's saved directory took 1.8 s there. A Tor that starts on a dead
+  network and gets another one 11 s later is back 1.3 to 1.7 s after the new one works, also when
+  that one first refuses or swallows everything for 0.5 to 10 s.
+- `TorPatience` helps a Tor whose percent stands still while the phone has a network: after 12 s
+  its connections are opened again, then Tor is started again after 24, 48 and 96 s more. The waits
+  are four times as long while it loads its directory. `TorLink` leaves one line per change in
+  `NetTimes`, so a log that a user sends says what Tor did.
+- `TorCard` shows over the map, the route screen and a drive while Google was needed, Tor is not
+  connected and the phone has had a network for 8 s (`HideAddress.asks`), so it does not come and go
+  while Tor changes networks. It has no clock and no X. "Reconnect"
+  starts Tor again (`TorLink.retry`). "Go on without Tor" asks Google directly, in a new session,
+  until the trip ends or the app leaves the screen with no drive on (`HideAddress.goWithout`,
+  `comeBack`); the setting stays on, so a new start of the app uses Tor.
+- When Tor is back, or the user goes on without it, a route with no live traffic is asked for again
+  at once: on the route screen unless one was picked by hand, and during a drive on the next fix
+  (`NavSession.onNetworkBack(googleBack)`).
 - OkHttp: `GoogleViaTor.install`, first in `VelaApp.onCreate`, makes `GoogleViaTor.Selector` the
   process's proxy rule, so every client built after it sends Google hosts to the tunnel, or to a
   port nothing listens on. `GoogleTransport.hook`, and `GoogleViaTor.gate` in MapLibre's client
@@ -237,8 +252,9 @@ directly. A request goes through the tunnel or fails with `TorNotConnectedExcept
 - A request waits up to 8 s (`START_WAIT_MS`) from the moment Tor began to connect. After that it
   fails at once until Tor is connected. A search takes the failure as a refusal (5.6): the open
   search answers and a card says Tor is not connected. It starts no hold, since Google refused
-  nothing. A route is the open router's, and a card says it has no live traffic. After 45 s the
-  setting says Tor cannot be reached; it is still tried.
+  nothing. A route is the open router's, without live traffic; `TorCard` says so, or a card that
+  goes by itself when Tor is connected and Google did not answer through it. After 45 s the setting
+  says Tor cannot be reached; it is still tried.
 - Google turns some exits away (HTTP 403, a 429 or the sorry page). The request is asked once more
   on another path (`GoogleViaTor.renewed`: Tor's `NEWNYM`, a new engine, idle connections closed),
   at most every 15 s. A 403 after that is a `GoogleRefusedException`. A photo's 403 is about the

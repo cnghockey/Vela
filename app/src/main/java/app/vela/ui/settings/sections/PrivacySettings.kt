@@ -37,6 +37,11 @@ private fun HideAddressRow() {
         hint = stringResource(R.string.hide_address_hint),
     )
     if (!on) return
+    if (app.vela.ui.HideAddress.paused.value) {
+        app.vela.ui.settings.Hint(stringResource(R.string.tor_card_paused))
+        Spacer(Modifier.height(8.dp))
+        return
+    }
     val percent = app.vela.net.TorLink.percent.value
     val state = when (app.vela.net.TorLink.state.value) {
         app.vela.net.TorLink.State.OFF -> return

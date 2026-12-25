@@ -141,6 +141,19 @@ class GoogleViaTorTest {
         assertEquals(1, site.asked.size)
     }
 
+    /** What puts the card "Tor isn't connected" on the screen. */
+    @Test fun aRequestNotSentIsReported() {
+        var missed = 0
+        GoogleViaTor.onMissed = { missed++ }
+        GoogleViaTor.on = true
+        throws<TorNotConnectedException> { get("www.google.com") }
+        assertEquals(1, missed)
+        get("router.example.org")
+        GoogleViaTor.connected(tor.port)
+        get("www.google.com")
+        assertEquals(1, missed)
+    }
+
     /** A client with none of the app's own rules: the process's proxy rule alone keeps it off. */
     @Test fun aClientWithoutTheRulesIsRefusedRatherThanSentDirectly() {
         GoogleViaTor.on = true

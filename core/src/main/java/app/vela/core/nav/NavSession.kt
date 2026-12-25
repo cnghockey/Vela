@@ -1450,12 +1450,14 @@ class NavSession @Inject constructor(
      * the start (leaving home Wi-Fi), asks again on the next fix instead of waiting out the fast-heal
      * interval: a real drive's Google route came 22 s in, a second after the network was back. At
      * most once per [NETWORK_BACK_MIN_GAP_MS], since a car between Wi-Fi and cellular flaps.
+     * [googleBack]: only now can Google be asked again (Tor connects a while after the network does),
+     * so the ask made when the network came back does not count.
      */
-    fun onNetworkBack(staleTraffic: Boolean = false) {
+    fun onNetworkBack(staleTraffic: Boolean = false, googleBack: Boolean = false) {
         val route = _state.value.route ?: return
         if (!_state.value.navigating || (!RouteHeal.degraded(route, mode) && !staleTraffic)) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastNetworkBackMs < NETWORK_BACK_MIN_GAP_MS) return
+        if (!googleBack && now - lastNetworkBackMs < NETWORK_BACK_MIN_GAP_MS) return
         lastNetworkBackMs = now
         lastRecheckMs = 0L
         note("network back on a degraded route: re-check on the next fix")

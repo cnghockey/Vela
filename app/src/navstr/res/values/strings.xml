@@ -39,6 +39,15 @@
     <string name="hide_address_search">Tor isn\'t connected, so Google wasn\'t asked. Try again in a minute.</string>
     <string name="hide_address_search_open">Tor isn\'t connected, so Google wasn\'t asked. These results are from open map data.</string>
     <string name="hide_address_search_none">Tor isn\'t connected, so Google wasn\'t asked, and open map data has nothing for \"%1$s\".</string> <!-- format: what was typed -->
+    <string name="tor_card_title">Tor isn\'t connected</string>
+    <string name="tor_card_body">No live traffic for now. NavSTR keeps trying.</string>
+    <string name="tor_card_cost_driving">Without Tor, Google sees your IP until this trip ends.</string>
+    <string name="tor_card_cost">Without Tor, Google sees your IP until your trip ends or you leave NavSTR.</string>
+    <string name="tor_card_again">Reconnect</string>
+    <string name="tor_card_without">Go on without Tor</string>
+    <string name="tor_card_back">Tor is connected again.</string>
+    <string name="tor_card_paused">Off for this trip: Google sees your IP. Tor comes back when the trip ends or you leave NavSTR.</string>
+    <string name="tor_card_car">Tor isn\'t connected: no live traffic</string>
     <string name="hide_address_route">Google didn\'t answer through Tor, so this route has no live traffic.</string>
     <string name="mapscreen_assign_shortcut_hint">Set your %1$s place</string> <!-- format: home or work -->
     <string name="assign_note">Stand there or pick it on the map. An address you type here is only looked up on this phone, so no server gets it.</string>

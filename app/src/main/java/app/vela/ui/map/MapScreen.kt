@@ -2484,7 +2484,8 @@ fun MapScreen(
         val downloadsOk = !searchOpen
         val fasterOffer = state.navigating && state.fasterRoute != null
         val closedAhead = state.closedRoad?.takeIf { state.navigating && it.line == null }
-        if (state.status != null || fasterOffer || closedAhead != null ||
+        val torAsks = app.vela.ui.HideAddress.asks && !searchOpen
+        if (state.status != null || fasterOffer || closedAhead != null || torAsks ||
             (bareMap && (state.notices.isNotEmpty() || state.updateInfo != null)) ||
             (downloadsOk && (downloadingVoiceId != null || state.asrDownloadPct != null || downloadingRegion || state.areaDownloadPct != null))
         ) {
@@ -2509,6 +2510,7 @@ fun MapScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (torAsks) app.vela.ui.nav.TorCard(state.navigating, Modifier.clearOfSideNavBar())
                 closedAhead?.let { app.vela.ui.nav.ClosedRoadCard(it, Modifier.clearOfSideNavBar(), vm::answerClosedRoad) }
                 if (fasterOffer) {
                     FasterRouteCard(

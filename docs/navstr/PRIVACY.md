@@ -47,7 +47,7 @@ This is what others can still learn:
 NavSTR asks once: "Turn on Tor for NavSTR?" You can change the answer in Settings > Privacy. What NavSTR asks Google then goes through [Tor](https://www.torproject.org), a free network that passes a request along three computers so that the last one doesn't know who asked. There is nothing else to install, no account and nothing to pay.
 
 - **Only Google.** The map, the open routers, the road agencies and the road reports are asked as before. They see your IP.
-- **Never directly.** While Tor isn't connected, NavSTR doesn't ask Google. Search and routes then use open map data, without Google's traffic, and NavSTR tells you.
+- **Never directly.** While Tor isn't connected, NavSTR doesn't ask Google. Search and routes then use open map data, without Google's traffic. A card says so and stays until Tor is back, with two choices: "Reconnect", or "Go on without Tor". Only the second one lets Google see your IP, and only until your trip ends or you leave NavSTR.
 - **A little slower.** Most answers took 1 to 2.5 seconds in our test, some 10 or more. About one path in 30 was refused by Google. NavSTR then tries another one.
 - **Google still sees what you ask,** and ties your requests together for as long as one Google session lasts. That is a setting on the same page.
 - **It doesn't cover** what Android itself sends to Google, or a link you open in your browser.
