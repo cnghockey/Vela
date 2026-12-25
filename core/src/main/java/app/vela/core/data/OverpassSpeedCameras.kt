@@ -46,7 +46,8 @@ object OverpassSpeedCameras {
         south: Double, west: Double, north: Double, east: Double,
         limit: Int = 4000,
     ): List<SpeedCamera>? {
-        val box = "($south,$west,$north,$east)"
+        val asked = HomeShield.Box(south, west, north, east)
+        val box = OverpassEndpoints.box(asked.onGrid())
         // `out body`, never `out tags` - `out tags` omits a node's lat/lon (the empty-layer trap
         // the ALPR fetcher hit).
         val query = "[out:json][timeout:25];node[\"highway\"=\"speed_camera\"]$box;out body $limit;"
@@ -55,7 +56,7 @@ object OverpassSpeedCameras {
             parsed.elements.mapNotNull { n ->
                 val lat = n.lat ?: return@mapNotNull null
                 val lng = n.lon ?: return@mapNotNull null
-                SpeedCamera(LatLng(lat, lng))
+                SpeedCamera(LatLng(lat, lng)).takeIf { it.loc in asked }
             }
         }
     }
@@ -80,13 +81,13 @@ object OverpassSpeedCameras {
     ): List<SpeedCamera>? {
         if (polyline.size < 2) return emptyList()
         // Sampled to bound the GET URL - an unsampled polyline makes a URL the mirrors reject.
-        val pts = if (polyline.size <= maxPts) polyline else {
-            val stride = (polyline.size - 1).toDouble() / (maxPts - 1)
-            (0 until maxPts).map { polyline[Math.round(it * stride).toInt().coerceAtMost(polyline.size - 1)] }
+        val where = OverpassEndpoints.along(polyline, radiusM) { line ->
+            if (line.size <= maxPts) line else {
+                val stride = (line.size - 1).toDouble() / (maxPts - 1)
+                (0 until maxPts).map { line[Math.round(it * stride).toInt().coerceAtMost(line.size - 1)] }
+            }
         }
-        val coords = pts.joinToString(",") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lng) }
-        val around = "(around:$radiusM,$coords)"
-        val query = "[out:json][timeout:25];node[\"highway\"=\"speed_camera\"]$around;out body $limit;"
+        val query = "[out:json][timeout:25];(${where.joinToString("") { "node[\"highway\"=\"speed_camera\"]$it;" }});out body $limit;"
         return OverpassEndpoints.run(slow(http), query) { body ->
             json.decodeFromStream<SpeedCamResp>(body.byteStream()).elements.mapNotNull { n ->
                 val lat = n.lat ?: return@mapNotNull null

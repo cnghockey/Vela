@@ -78,8 +78,9 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
-/** Which directions endpoint the "Choose on map" crosshair is currently setting. */
-enum class MapPick { ORIGIN, STOP, DEST }
+/** What the "Choose on map" crosshair is currently setting: an end or a stop of the trip, or Home
+ *  or Work ([MapUiState.assigningShortcut]). */
+enum class MapPick { ORIGIN, STOP, DEST, SHORTCUT }
 
 /** Live step-by-step guidance through a transit trip (Moovit-style): the itinerary + which leg
  *  you're on. Advances by GPS proximity to each leg's end (or manually). */
@@ -441,6 +442,7 @@ data class MapUiState(
     val routingRegions: List<app.vela.offline.RoutingRegion> = emptyList(),
     val routingInstalledIds: Set<String> = emptySet(), // region ids whose graphs are on disk
     val routingOffer: app.vela.offline.RoutingRegion? = null, // one-time "download routing for your area" prompt
+    val homeRoads: HomeRoads? = null, // the question about the roads around Home or Work
     val regionExtrasMb: Map<String, Int> = emptyMap(), // places + offline map MB a region download adds, by routing region id
     val routingDownloadingId: String? = null,          // region id currently downloading, else null
     val routingDownloadPct: Int = 0,
@@ -693,7 +695,7 @@ class MapViewModel @Inject constructor(
     private var routeLatin: Map<String, String> = emptyMap()
 
     // Closed roads on the route chosen, and the question about them (SPEC 4.3). Above init, whose collector asks.
-    private val closedRoads = ClosedRoads(appContext, http)
+    private val closedRoads = ClosedRoads(appContext, http, dataSource)
     private var closedRoadJob: Job? = null
 
     /** The closed roads the trip on screen has a way around for. */
@@ -1695,6 +1697,17 @@ class MapViewModel @Inject constructor(
         // instantly (and are the only thing that shows offline). Independent of the debounced
         // Google fetch below, which appends behind them.
         _state.update { it.copy(localSuggestions = localMatches(term)) }
+        // While Home or Work is being set, only the phone is asked: a typed home address is the one
+        // thing no server is to get.
+        if (_state.value.assigningShortcut != null) {
+            _state.update { it.copy(suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = it.localSuggestions.filter { s -> s.place != null }) }
+            val near = plausibleBias(mapCenter) ?: plausibleBias(_state.value.myLocation)
+            suggestJob = viewModelScope.launch {
+                val found = withContext(Dispatchers.IO) { runCatching { addressStore.geocode(term, near, limit = 5) }.getOrDefault(emptyList()) }
+                if (_state.value.query.trim() == term) _state.update { it.copy(suggestions = found) }
+            }
+            return
+        }
         // Google is asked from `suggestMinChars` characters (dial, default 2) only.
         if (term.length < SuggestDials.minChars()) {
             _state.update { it.copy(suggestions = emptyList(), querySuggestions = emptyList()) }
@@ -2311,12 +2324,35 @@ class MapViewModel @Inject constructor(
         _state.update {
             it.copy(
                 assigningShortcut = null, selected = null, suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(),
-                results = emptyList(), query = "",
+                results = emptyList(), query = "", pickOnMap = null,
                 home = shortcutStore.get(ShortcutKind.HOME), work = shortcutStore.get(ShortcutKind.WORK),
                 status = appContext.getString(R.string.mapvm_shortcut_set, kind.label, sp.name),
             )
         }
+        offerHomeRoads(sp.location, sp.location)
         return true
+    }
+
+    /** "Choose on map" for Home or Work. */
+    fun chooseShortcutOnMap() = _state.update {
+        it.copy(pickOnMap = MapPick.SHORTCUT, query = "", suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(), results = emptyList())
+    }
+
+    /** "Your location" for Home or Work. */
+    fun setShortcutHere() {
+        _state.value.myLocation?.let(::assignPoint) ?: showStatus(appContext.getString(R.string.assign_no_location))
+    }
+
+    /** Sets the Home or Work under way to [at], named from the addresses on the phone. */
+    private fun assignPoint(at: LatLng) {
+        viewModelScope.launch {
+            val address = withContext(Dispatchers.IO) { runCatching { addressStore.reverseGeocode(at) }.getOrNull() }
+            consumeAssign(
+                SavedPlace(
+                    id = "pin:${at.lat},${at.lng}", name = address ?: appContext.getString(R.string.mapvm_dropped_pin), lat = at.lat, lng = at.lng, address = address, bare = true,
+                ),
+            )
+        }
     }
 
     /** Open the place pinned to [kind] (like tapping a saved place). */
@@ -2364,6 +2400,7 @@ class MapViewModel @Inject constructor(
                 status = appContext.getString(R.string.mapvm_shortcut_set, kind.label, sp.name),
             )
         }
+        offerHomeRoads(sp.location, sp.location)
     }
 
     /** Remove a place from the saved list (toggle removes an existing entry). */
@@ -2450,7 +2487,8 @@ class MapViewModel @Inject constructor(
         // point found a business in the same building and opened that under the saved row.
         if (sp.isPoint) {
             val point = sp.toPlace()
-            val opens = _state.value.let { !it.pickingStop && !it.pickingDest && !it.pickingOrigin && !it.navigating }
+            // Home and Work open as they were saved, and nothing is looked up at that spot.
+            val opens = !app.vela.core.data.HomeShield.isPlace(point.location) && _state.value.let { !it.pickingStop && !it.pickingDest && !it.pickingOrigin && !it.navigating }
             selectContactPlace(point)
             // Starred from a map label before its listing was known: looked up now that it is open.
             if (opens && sp.awaitsListing) relinkKept(point, detailsOnMiss = false)
@@ -2516,6 +2554,7 @@ class MapViewModel @Inject constructor(
     // panning to another area returns results THERE, not back at your GPS location. Falls back to GPS
     // before the map has settled a center.
     fun search() {
+        if (_state.value.assigningShortcut != null) return // the rows under the box are all there is (onQueryChange)
         val q = _state.value.query.trim()
         val near = plausibleBias(mapCenter) ?: plausibleBias(_state.value.myLocation)
         if (handleQueryIntent(q, near)) return
@@ -5047,6 +5086,7 @@ class MapViewModel @Inject constructor(
      *  only to fields we don't already have and only if it's still selected. */
     private fun fetchPlaceDetails(p: Place) {
         if (p.name.isBlank() || googleOff()) return
+        if (!p.isListing() && app.vela.core.data.HomeShield.isPlace(p.location)) return // the search would hold the address
         // Fetch unless the place already looks complete. Beyond the three rich fields, a
         // missing review count / full weekly hours / address means this is a sparse summary
         // node (a suite/multi-tenant address snap) worth enriching from the focused re-fetch.
@@ -6662,6 +6702,7 @@ class MapViewModel @Inject constructor(
         // "Choose on map" is active → a long-press sets that endpoint directly (the quick half of the
         // crosshair flow) instead of dropping a destination pin.
         val pick = _state.value.pickOnMap
+        if (pick == MapPick.SHORTCUT) { assignPoint(location); return }
         if (pick != null) {
             viewModelScope.launch {
                 val place = runCatching { dataSource.reverseGeocode(location) }.getOrNull()
@@ -7499,6 +7540,7 @@ class MapViewModel @Inject constructor(
         MapPick.ORIGIN -> setDirectionsOrigin(place)
         MapPick.STOP -> addStop(place)
         MapPick.DEST -> setDirectionsDestination(place)
+        MapPick.SHORTCUT -> { consumeAssign(SavedPlace.of(place).copy(bare = isAddressPick(place))); Unit }
     }
 
     /** Set a custom directions origin (a place other than your live location) and
@@ -7512,13 +7554,14 @@ class MapViewModel @Inject constructor(
      *  live map, and set that endpoint from wherever the map is centered (or a long-press) on confirm. */
     fun chooseOriginOnMap() = _state.update { it.copy(pickingOrigin = false, pickingDest = false, pickOnMap = shownPick(MapPick.ORIGIN, it)) }
     fun chooseStopOnMap() = _state.update { it.copy(pickingStop = false, pickOnMap = MapPick.STOP) }
-    fun cancelChooseOnMap() = _state.update { it.copy(pickOnMap = null) }
+    fun cancelChooseOnMap() = _state.update { it.copy(pickOnMap = null, assigningShortcut = it.assigningShortcut.takeIf { _ -> it.pickOnMap != MapPick.SHORTCUT }) }
 
     /** Confirm the crosshair pick: reverse-geocode the map's current center and set it as the
      *  origin/stop (falls back to a bare pin if the geocode misses so the endpoint is still set). */
     fun confirmMapPick() {
         val target = _state.value.pickOnMap ?: return
         val at = mapCenter ?: return
+        if (target == MapPick.SHORTCUT) { assignPoint(at); return }
         viewModelScope.launch {
             val place = runCatching { dataSource.reverseGeocode(at) }.getOrNull()
                 ?: Place(id = "pin:${at.lat},${at.lng}", name = appContext.getString(R.string.mapvm_dropped_pin), location = at)
@@ -8084,6 +8127,7 @@ class MapViewModel @Inject constructor(
         cameraRoutePlan.resetDetourBudget()
         searchBikeShare(origin, dest, mode, s.directionsTimeMode, hasStops = stops.isNotEmpty())
         if (mode == TravelMode.TRANSIT) { routeTransit(origin, dest, s.directionsTimeMode, s.directionsTimeEpochSec, etaKey); return }
+        offerHomeRoads(origin, dest)
         // Guard: this reply is only applied if directions is still open for the SAME mode (the user hasn't
         // backed out or switched away while it was fetching). Mirrors routeTransit's stale-load guard.
         fun stillWanted() = _state.value.directionsOpen && _state.value.travelMode == mode
@@ -8816,7 +8860,9 @@ class MapViewModel @Inject constructor(
                 val b = s.walkTo ?: continue
                 val path = withContext(Dispatchers.IO) {
                     runCatching {
-                        app.vela.core.data.RouteGeometry.route(http, a, b, TravelMode.WALK, tries = 1, callTimeoutMs = 8_000L)
+                        val home = app.vela.core.data.HomeShield
+                        (if (home.isPlace(a) || home.isPlace(b)) dataSource.directions(a, b, TravelMode.WALK)
+                        else app.vela.core.data.RouteGeometry.route(http, a, b, TravelMode.WALK, tries = 1, callTimeoutMs = 8_000L))
                             .firstOrNull()?.polyline?.takeIf { it.size >= 2 }
                     }.getOrNull()
                 } ?: continue
@@ -12649,6 +12695,35 @@ class MapViewModel @Inject constructor(
         if (download) downloadRoutingGraph(region)
     }
 
+    /** Asks whether to get the roads around a saved Home or Work ([HomeRoads]) when it is saved, and
+     *  when a trip from [origin] to [dest] starts or ends there. Once for each region, whatever the
+     *  answer. Not when the phone has those roads, nor on the way into a drive. */
+    private fun offerHomeRoads(origin: LatLng, dest: LatLng) {
+        val shield = app.vela.core.data.HomeShield
+        val s = _state.value
+        if (s.navigating || s.routingDownloadingId != null || s.homeRoads != null || autoStartPending() || !isOnline() || !shield.hides(origin, dest)) return
+        val places = listOfNotNull(s.home?.let { ShortcutKind.HOME to it.location }, s.work?.let { ShortcutKind.WORK to it.location })
+            .filter { (_, at) -> origin.distanceTo(at) <= shield.ZONE_M || dest.distanceTo(at) <= shield.SAME_PLACE_M }
+        viewModelScope.launch {
+            val (kind, at) = withContext(Dispatchers.IO) { places.firstOrNull { (_, at) -> !shield.onPhone(routeEngine, at) } } ?: return@launch
+            val installed = obfStore.installedIds()
+            val region = runCatching { regionCatalog.manifest(app.vela.core.config.VelaLinks.obfManifest()) }.getOrDefault(emptyList())
+                .filter { it.id !in installed && it.covers(at.lat, at.lng) }.minByOrNull { it.boxArea() } ?: return@launch
+            val prefs = appContext.getSharedPreferences("vela_settings", android.content.Context.MODE_PRIVATE)
+            if (region.id in prefs.getStringSet(HOME_ROADS_ASKED, null).orEmpty()) return@launch
+            _state.update { if (it.navigating || it.routingOffer != null || autoStartPending()) it else it.copy(homeRoads = HomeRoads(region, kind)) }
+        }
+    }
+
+    fun answerHomeRoads(download: Boolean) {
+        val region = _state.value.homeRoads?.region ?: return
+        val prefs = appContext.getSharedPreferences("vela_settings", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(HOME_ROADS_ASKED, prefs.getStringSet(HOME_ROADS_ASKED, null).orEmpty() + region.id).apply()
+        markRoutingOfferDone() // one question about downloads is enough
+        _state.update { it.copy(homeRoads = null) }
+        if (download) downloadRoutingGraph(region, roadsOnly = true)
+    }
+
     /** Reflect what's installed + fetch the obf region catalog. */
     fun refreshRoutingRegions() {
         _state.update { it.copy(routingInstalledIds = obfStore.installedIds()) }
@@ -12674,8 +12749,9 @@ class MapViewModel @Inject constructor(
     }
 
     /** Download + install [region]'s obf for fully-offline routing in that area, then the
-     *  region's PLACE pack (whole-region POIs + addresses) so search/geocoding covers it offline too. */
-    fun downloadRoutingGraph(region: app.vela.offline.RoutingRegion) {
+     *  region's PLACE pack (whole-region POIs + addresses) so search/geocoding covers it offline too.
+     *  [roadsOnly] leaves it at the roads ([offerHomeRoads]). */
+    fun downloadRoutingGraph(region: app.vela.offline.RoutingRegion, roadsOnly: Boolean = false) {
         if (_state.value.routingDownloadingId != null) return
         regionCancel.set(false)
         _state.update { it.copy(routingDownloadingId = region.id, routingDownloadPct = 0, regionDownloadName = region.name) }
@@ -12694,7 +12770,8 @@ class MapViewModel @Inject constructor(
             // They used to run as separate silent jobs after the pack's "ready" line, so the card
             // went away while the map, the biggest piece, was still downloading: a user turned
             // Wi-Fi off at "places ready" and got a gray map. "Ready" is said once, at the end.
-            if (ok) {
+            if (ok && roadsOnly) showStatus(appContext.getString(R.string.home_roads_ready))
+            if (ok && !roadsOnly) {
                 val packOk = !regionCancel.get() && downloadPoiPack(region, chained = true)
                 val placesOk = !app.vela.ui.MapPoiPrefs.placesWithDownloads.value ||
                     (!regionCancel.get() && fetchRegionArchives(region, placesStore, app.vela.core.config.VelaLinks.placesManifest(), 1).also { if (it) refreshPlacesOverlays() })
@@ -13318,6 +13395,7 @@ class MapViewModel @Inject constructor(
         /** A bare point's name in a link, under [LINK_PLACE_TIMEOUT_MS] so the point is kept. */
         private const val LINK_PIN_NAME_MS = 6_000L
         private const val ROUTING_OFFER_DONE = "routing_offer_done"
+        private const val HOME_ROADS_ASKED = "home_roads_asked"
         const val TRIP_AUTO_CLEAR = "trip_auto_clear"
         const val KEY_DISMISSED = "dismissed"
         /** Minutes between two looks at the settings file for notices while Vela is on screen. */

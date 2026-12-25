@@ -1,5 +1,6 @@
 package app.vela.core.data
 
+import app.vela.core.model.LatLng
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
@@ -45,6 +46,16 @@ object OverpassEndpoints {
 
     /** No request before this time on [clock]. */
     @Volatile private var quietUntil = Long.MIN_VALUE
+
+    /** [b] as a query's bounding box. */
+    internal fun box(b: HomeShield.Box): String = "(${b.south},${b.west},${b.north},${b.east})"
+
+    /** A query's filters for all within [radiusM] of [line], thinned by [sample]. The ends near Home
+     *  or Work are not in it: the box round their stand-in is asked for instead. */
+    internal fun along(line: List<LatLng>, radiusM: Int, sample: (List<LatLng>) -> List<LatLng>): List<String> {
+        val coords = sample(HomeShield.outside(line)).joinToString(",") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lng) }
+        return listOfNotNull(coords.takeIf { it.isNotEmpty() }?.let { "(around:$radiusM,$it)" }) + HomeShield.zones(line).map(::box)
+    }
 
     /** Ends a cooldown at once. For tests. */
     internal fun resetCooldown() { quietUntil = Long.MIN_VALUE }

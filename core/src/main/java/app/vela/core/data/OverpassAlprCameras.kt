@@ -62,7 +62,8 @@ object OverpassAlprCameras {
         south: Double, west: Double, north: Double, east: Double,
         limit: Int = 4000,
     ): List<AlprCamera>? {
-        val box = "($south,$west,$north,$east)"
+        val asked = HomeShield.Box(south, west, north, east)
+        val box = OverpassEndpoints.box(asked.onGrid())
         // `out body` (NOT `out tags`): for a node, `out tags` prints only id + tags and OMITS
         // lat/lon, so the parser dropped every camera (no coordinates) and the layer drew nothing.
         // `out body` prints id, lat, lon AND tags - what we need to place the marker + read operator.
@@ -83,7 +84,7 @@ object OverpassAlprCameras {
                 // (usually the agency, often absent) - fall back to it so the camera shows who runs it.
                 val op = (n.tags?.get("operator") ?: n.tags?.get("manufacturer")).orEmpty()
                 val dir = normDirection(n.tags?.get("direction") ?: n.tags?.get("camera:direction"))
-                AlprCamera(LatLng(lat, lng), op, dir)
+                AlprCamera(LatLng(lat, lng), op, dir).takeIf { it.loc in asked }
             }
         }
     }
@@ -123,7 +124,7 @@ object OverpassAlprCameras {
         if (polyline.size < 2) return emptyList()
         val seen = HashSet<String>()
         val all = ArrayList<AlprCamera>()
-        for (t in routeTiles(polyline, padDeg = 0.003, maxSpanDeg = 0.25, maxTiles = 40)) {
+        for (t in routeTiles(HomeShield.shown(polyline), padDeg = 0.003, maxSpanDeg = 0.25, maxTiles = 40)) {
             val cams = fetchInBox(http, t[0], t[1], t[2], t[3], limit) ?: continue // failed tile: skip, keep the rest
             for (cam in cams) {
                 // Dedupe cameras that fall in the overlap between adjacent (padded) tiles.

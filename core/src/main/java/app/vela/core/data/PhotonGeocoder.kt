@@ -38,7 +38,7 @@ object PhotonGeocoder {
             // only matches around you - which is what a partial house address means.
             // [hardBox] false = the soft bias instead, for a full SEARCH (the no-Google search
             // path): a city across the state is a legitimate answer there, and the box hides it.
-            near?.let {
+            near?.let(HomeShield::roughly)?.let {
                 if (hardBox) {
                     val dLat = 0.55
                     val dLng = 0.55 / Math.cos(Math.toRadians(it.lat)).coerceAtLeast(0.2)

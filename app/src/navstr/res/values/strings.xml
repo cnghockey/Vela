@@ -40,4 +40,13 @@
     <string name="hide_address_search_open">Tor isn\'t connected, so Google wasn\'t asked. These results are from open map data.</string>
     <string name="hide_address_search_none">Tor isn\'t connected, so Google wasn\'t asked, and open map data has nothing for \"%1$s\".</string> <!-- format: what was typed -->
     <string name="hide_address_route">Google didn\'t answer through Tor, so this route has no live traffic.</string>
+    <string name="mapscreen_assign_shortcut_hint">Set your %1$s place</string> <!-- format: home or work -->
+    <string name="assign_note">Stand there or pick it on the map. An address you type here is only looked up on this phone, so no server gets it.</string>
+    <string name="assign_no_location">Your phone doesn\'t know where you are yet. Pick the place on the map instead.</string>
+    <string name="assign_map_hint">Move the map until the pin is on the right place</string>
+    <string name="assign_map_set">Set here</string>
+    <string name="home_roads_title">Keep your exact address on this phone?</string>
+    <string name="home_roads_body">Google only gets a street about 500 m from %1$s. But an open map server still gets the exact place, to find the last streets. With the roads of %2$s on your phone, the phone finds them itself. Then no server gets the place when you drive, walk or bike.</string> <!-- format: Home or Work, the region's name -->
+    <string name="home_roads_yes">Download (%1$s)</string> <!-- format: a size, like 80 MB -->
+    <string name="home_roads_ready">Roads downloaded. Your phone now finds the last streets by itself.</string>
 </resources>

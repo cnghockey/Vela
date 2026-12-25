@@ -187,6 +187,13 @@ interface MapDataSource {
         avoidFerries: Boolean = false,
     ): List<Route> = emptyList()
 
+    /** The drives [ask] finds, for a trip whose Home or Work no server is told: [ask] gets the trip
+     *  as one may see it ([HomeShield]), and its routes come back with their real ends. */
+    suspend fun hidingHome(
+        origin: LatLng, stops: List<LatLng>, destination: LatLng, headingDeg: Double? = null,
+        ask: suspend (from: LatLng, stops: List<LatLng>, to: LatLng) -> List<Route>,
+    ): List<Route> = ask(origin, stops, destination)
+
     /** The time the chooser's Drive tab would show for a trip (the fastest route's, in traffic
      *  when known), for a travel-mode chip: one Google request when Google answers, the whole
      *  route chain only when it does not. Null when nothing answered. Default: the whole chain. */

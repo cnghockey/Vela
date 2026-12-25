@@ -63,7 +63,7 @@ object ClosureDetour {
      * A route from [ask], given the points to leave out, that none of [closuresOn] is on. Null when
      * the router gives none, or still meets a closure after [ROUNDS] requests.
      */
-    fun find(route: Route, closures: List<OnRoute>, closuresOn: (Route) -> List<OnRoute>, ask: (List<LatLng>) -> Route?): Route? {
+    inline fun find(route: Route, closures: List<OnRoute>, closuresOn: (Route) -> List<OnRoute>, ask: (List<LatLng>) -> Route?): Route? {
         val out = ArrayList<LatLng>()
         var on = route; var closed = closures
         repeat(ROUNDS) {

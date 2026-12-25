@@ -60,7 +60,7 @@ object ValhallaRouter {
     /** Safety-weighted bicycle route(s) through [points] (origin, stops, destination). Alternates
      *  only for a plain origin-to-destination trip, like OSRM. Empty on any failure. */
     fun route(http: OkHttpClient, points: List<LatLng>, alternates: Boolean, tries: Int = OpenServiceDials.valhallaTries()): List<Route> {
-        if (points.size < 2) return emptyList()
+        if (points.size < 2 || HomeShield.keeps(points)) return emptyList()
         val body = buildJsonObject {
             putJsonArray("locations") {
                 points.forEachIndexed { i, p ->
@@ -153,7 +153,7 @@ object ValhallaRouter {
         avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean, timeoutMs: Long,
         headingDeg: Double? = null, closed: List<LatLng> = emptyList(),
     ): String? {
-        if (points.size < 2) return null
+        if (points.size < 2 || HomeShield.keeps(points)) return null
         val body = driveRouteBody(points, avoidTolls, avoidHighways, avoidFerries, headingDeg, closed)
         val req = Request.Builder()
             .url(at("route"))
@@ -222,7 +222,7 @@ object ValhallaRouter {
 
     /** The road pieces under [shape], for checking names from another router. Null on failure. */
     fun edges(http: OkHttpClient, shape: List<LatLng>, costing: String = "auto", timeoutMs: Long = 2_500): List<Edge>? {
-        if (shape.size < 2) return null
+        if (shape.size < 2 || HomeShield.keeps(shape)) return null
         val client = http.newBuilder().callTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS).build()
         return matchedEdges(client, shape, costing)
     }
@@ -355,7 +355,7 @@ object ValhallaRouter {
         // overlap this one's. The driving path falls back to the map tiles and does not wait.
         settleOnFailure: Boolean = false,
     ): Match? {
-        if (shape.size < 2) return null
+        if (shape.size < 2 || HomeShield.keeps(shape)) return null
         val body = buildJsonObject {
             putJsonArray("shape") { shape.forEach { p -> add(buildJsonObject { put("lat", p.lat); put("lon", p.lng) }) } }
             put("costing", costing)

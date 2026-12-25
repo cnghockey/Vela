@@ -112,6 +112,7 @@ object RouteGeometry {
         // The "/driving/" service keyword is fixed in OSRM's URL grammar; the real
         // transport profile is chosen by which backend (routed-car/bike/foot) we hit.
         val backend = backend(mode) ?: return emptyList()
+        if (HomeShield.keeps(listOf(origin, dest))) return emptyList()
         val url = "${OpenServiceDials.osrmBase()}/$backend/route/v1/driving/" +
             "${origin.lng},${origin.lat};${dest.lng},${dest.lat}" +
             "?overview=full&geometries=polyline6" + if (alternatives) "&alternatives=3" else ""
@@ -334,6 +335,7 @@ object RouteGeometry {
         waypointBearings: List<Double?>? = null,
     ): List<Route> {
         val backend = backend(mode) ?: return emptyList()
+        if (HomeShield.keeps(points)) return emptyList()
         val coords = points.joinToString(";") { "${it.lng},${it.lat}" }
         val url = "${OpenServiceDials.osrmBase()}/$backend/route/v1/driving/$coords" +
             "?overview=full&geometries=polyline6&steps=true" +

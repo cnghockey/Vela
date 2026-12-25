@@ -38,4 +38,13 @@
     <string name="hide_address_search_open">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google. Ces résultats viennent des données cartographiques ouvertes.</string>
     <string name="hide_address_search_none">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google, et les données cartographiques ouvertes n\'ont rien pour « %1$s ».</string>
     <string name="hide_address_route">Google n\'a pas répondu par Tor, alors ce trajet n\'a pas de trafic en temps réel.</string>
+    <string name="mapscreen_assign_shortcut_hint">Définissez votre lieu : %1$s</string>
+    <string name="assign_note">Allez sur place ou choisissez-le sur la carte. Une adresse tapée ici est cherchée uniquement sur ce téléphone : aucun serveur ne la reçoit.</string>
+    <string name="assign_no_location">Votre téléphone ne sait pas encore où vous êtes. Choisissez plutôt le lieu sur la carte.</string>
+    <string name="assign_map_hint">Déplacez la carte jusqu\'à ce que le repère soit au bon endroit</string>
+    <string name="assign_map_set">Placer ici</string>
+    <string name="home_roads_title">Garder votre adresse exacte sur ce téléphone ?</string>
+    <string name="home_roads_body">Google reçoit seulement une rue à environ 500 m (%1$s). Mais un serveur de cartes libres reçoit encore l\'endroit exact, pour trouver les dernières rues. Avec les routes de cette région (%2$s) sur votre téléphone, il les trouve lui-même. Aucun serveur ne reçoit alors l\'endroit quand vous roulez, marchez ou pédalez.</string>
+    <string name="home_roads_yes">Télécharger (%1$s)</string>
+    <string name="home_roads_ready">Routes téléchargées. Votre téléphone trouve maintenant les dernières rues lui-même.</string>
 </resources>

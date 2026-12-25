@@ -28,7 +28,7 @@ data class ClosedRoad(val road: String?, val untilMs: Long?, val key: String, va
 }
 
 /** Closed roads on a route, from the road agencies' files, and the way around them. */
-internal class ClosedRoads(private val context: Context, private val http: okhttp3.OkHttpClient) {
+internal class ClosedRoads(private val context: Context, private val http: okhttp3.OkHttpClient, private val data: app.vela.core.data.MapDataSource) {
     private val prefs get() = context.getSharedPreferences("closed_roads", Context.MODE_PRIVATE)
 
     init { kept = kept + stillOn(prefs.getStringSet(KEY_KEPT, null).orEmpty(), System.currentTimeMillis()) }
@@ -54,18 +54,22 @@ internal class ClosedRoads(private val context: Context, private val http: okhtt
     /** The way from [from] through [stops] to [to] that meets none of the closed roads [route] has
      *  after [aheadOfM], except the ones the driver keeps, and the points that hold a drive to it
      *  ([ClosureDetour.plan]). Null when the router finds none. The trip goes to that router, as
-     *  other requests for directions do; the notices do not. */
+     *  other requests for directions do (with Home and Work hidden); the notices do not. */
     suspend fun around(
         route: Route, events: List<RoadEvent>, nowMs: Long, from: LatLng, to: LatLng, stops: List<LatLng>,
         headingDeg: Double? = null, aheadOfM: Double = 0.0,
     ): Pair<Route, List<LatLng>>? = withContext(Dispatchers.IO) {
         fun closed(r: Route) = on(r, events, nowMs, stops).filter { ClosureDetour.key(it) !in kept }
         val way = ClosureDetour.find(route, closed(route).filter { it.atM > aheadOfM }, ::closed) { out ->
-            if (!isActive) null else ValhallaRouter.driveRoute(
-                http, listOf(from) + stops + to,
-                RoutingPrefs.avoidTollsNow, RoutingPrefs.avoidHighwaysNow, RoutingPrefs.avoidFerriesNow,
-                headingDeg = headingDeg, closed = out,
-            )
+            if (!isActive) null else data.hidingHome(from, stops, to, headingDeg) { a, through, b ->
+                listOfNotNull(
+                    ValhallaRouter.driveRoute(
+                        http, listOf(a) + through + b,
+                        RoutingPrefs.avoidTollsNow, RoutingPrefs.avoidHighwaysNow, RoutingPrefs.avoidFerriesNow,
+                        headingDeg = headingDeg.takeIf { a == from }, closed = out,
+                    ),
+                )
+            }.firstOrNull()
         }
         val plan = way?.let { ClosureDetour.plan(it.polyline, route.polyline, stops) }.orEmpty()
         if (way == null || plan.isEmpty()) null else way to plan

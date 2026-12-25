@@ -932,6 +932,7 @@ fun MapScreen(
     } else {
         null
     }
+    state.homeRoads?.let { HomeRoadsDialog(it, vm::answerHomeRoads) }
     // One-time routing offer for the home area (MapViewModel.maybeOfferRouting).
     state.routingOffer?.let { region ->
         val pack = state.poiPackRegions.firstOrNull { it.id == region.id }
@@ -1450,7 +1451,8 @@ fun MapScreen(
                         onQueryChange = vm::onQueryChange,
                         fillTick = state.queryEdits,
                         onSearch = {
-                            focusManager.clearFocus()
+                            // Setting Home or Work has no results on the map: the rows stay up.
+                            if (state.assigningShortcut == null) focusManager.clearFocus()
                             vm.search()
                         },
                         onOpenSettings = onOpenSettings,
@@ -4568,10 +4570,13 @@ private fun SearchEntryHost(state: MapUiState, vm: MapViewModel, focusManager: a
         pickingDest = state.pickingDest,
         pickingStop = state.pickingStop,
         onCancelPickStop = vm::cancelPickStop,
-        onUseMyLocation = vm::useMyLocationAsOrigin,
+        onUseMyLocation = {
+            if (state.assigningShortcut == null) vm.useMyLocationAsOrigin() else { focusManager.clearFocus(); vm.setShortcutHere() }
+        },
         onChooseOnMap = {
             focusManager.clearFocus()
-            if (state.pickingOrigin) vm.chooseOriginOnMap()
+            if (state.assigningShortcut != null) vm.chooseShortcutOnMap()
+            else if (state.pickingOrigin) vm.chooseOriginOnMap()
             else if (state.pickingDest) vm.chooseDestOnMap()
             else vm.chooseStopOnMap()
         },
@@ -4784,6 +4789,7 @@ private fun ChooseOnMapOverlay(
                         when (target) {
                             MapPick.ORIGIN -> R.string.mapscreen_choose_origin_hint
                             MapPick.DEST -> R.string.mapscreen_choose_dest_hint
+                            MapPick.SHORTCUT -> R.string.assign_map_hint
                             else -> R.string.mapscreen_choose_stop_hint
                         },
                     ),
@@ -4818,6 +4824,7 @@ private fun ChooseOnMapOverlay(
                     when (target) {
                         MapPick.ORIGIN -> R.string.mapscreen_choose_set_start
                         MapPick.DEST -> R.string.mapscreen_choose_set_dest
+                        MapPick.SHORTCUT -> R.string.assign_map_set
                         else -> R.string.mapscreen_choose_set_stop
                     },
                 ),
@@ -4883,7 +4890,7 @@ private fun SearchEntryContent(
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp),
         ) {
-            if (assigning != null) AssignBanner(assigning, onCancelAssign)
+            if (assigning != null) { AssignBanner(assigning, onCancelAssign); AssignNote() }
             if (pickingStop) PickStopBanner(onCancelPickStop)
             localSuggestions.forEach { s ->
                 // Menu state is keyed on the suggestion so a keystroke that rebuilds the list
@@ -4975,11 +4982,11 @@ private fun SearchEntryContent(
             .verticalScroll(rememberScrollState())
             .padding(top = 8.dp),
     ) {
-        if (assigning != null) AssignBanner(assigning, onCancelAssign)
+        if (assigning != null) { AssignBanner(assigning, onCancelAssign); AssignNote() }
         if (pickingStop) PickStopBanner(onCancelPickStop)
         // When picking a directions origin, offer "Your location" at the very top to
         // reset back to live GPS (Google-style From picker).
-        if (pickingOrigin) {
+        if (pickingOrigin || assigning != null) {
             SuggestionRow(
                 icon = Sym.MyLocation,
                 tint = MaterialTheme.colorScheme.primary,
@@ -4990,7 +4997,7 @@ private fun SearchEntryContent(
         }
         // "Choose on map" — leave the search overlay and set this endpoint by moving a crosshair
         // over the live map (or long-pressing), Google-style. Offered for both origin and stop.
-        if (pickingOrigin || pickingDest || pickingStop) {
+        if (pickingOrigin || pickingDest || pickingStop || assigning != null) {
             SuggestionRow(
                 icon = Sym.Place,
                 tint = MaterialTheme.colorScheme.primary,

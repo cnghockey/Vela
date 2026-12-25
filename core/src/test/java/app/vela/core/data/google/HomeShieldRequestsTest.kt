@@ -9,8 +9,10 @@ import app.vela.core.data.HomeShield
 import app.vela.core.data.RouteEngine
 import app.vela.core.diag.DiagLog
 import app.vela.core.model.LatLng
+import app.vela.core.model.Maneuver
 import app.vela.core.model.ManeuverType
 import app.vela.core.model.Route
+import app.vela.core.model.RouteLeg
 import app.vela.core.model.TravelMode
 import app.vela.core.model.distanceTo
 import app.vela.core.nav.RouteProjection
@@ -31,8 +33,8 @@ import java.net.URLDecoder
 import java.util.Collections
 
 /**
- * The whole data source with a Home saved: every request to Google is read, and none may hold a
- * point near that home. A made-up grid in Davis: the home at 0,0, its stand-in 500 m north-east,
+ * The whole data source with a Home saved: every request is read. None to Google may hold a point
+ * near that home, and none at all to anybody when the phone has the streets there. A made-up grid in Davis: the home at 0,0, its stand-in 500 m north-east,
  * the trips along the x axis. The fake routers drive east-west first, then north-south.
  */
 class HomeShieldRequestsTest {
@@ -51,7 +53,11 @@ class HomeShieldRequestsTest {
     /** Requests to Google with any number in the address or the headers within 100 m of the home's longitude. */
     private val close = Collections.synchronizedList(ArrayList<String>())
     private val open = Collections.synchronizedList(ArrayList<String>())
+    /** The same for every other server. */
+    private val closeElsewhere = Collections.synchronizedList(ArrayList<String>())
     private var openUp = true
+    /** The phone has the region's roads. */
+    private var phone = false
     /** The open router's own route for a trip runs on the street 600 m north. */
     private var openElsewhere = false
 
@@ -120,13 +126,21 @@ class HomeShieldRequestsTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val r = chain.request()
             val path = r.url.encodedPath
+            fun nearHome(text: String) = Regex("-?[0-9]+[.][0-9]+").findAll(text).any { Math.abs(Math.abs(it.value.toDouble()) + lng0) * perLng < 100.0 }
+            // Its latitude and longitude side by side, in either order: a road may well pass north of it.
+            fun homeIn(text: String) = Regex("-?[0-9]+[.][0-9]+").findAll(text).map { it.value.toDouble() }.toList().zipWithNext()
+                .any { (a, b) -> Math.abs(minOf(a, b) - lng0) * perLng < 200.0 && Math.abs(maxOf(a, b) - lat0) * 111_194.93 < 200.0 }
             if (r.url.host.endsWith("google.com")) {
                 val (views, ends) = pointsOf(r.url.toString())
                 (views + ends).forEach { sent += path to it }
                 val all = URLDecoder.decode(r.url.toString(), "UTF-8") + " " + r.headers.joinToString(" ") { it.second }
-                if (Regex("-?[0-9]+[.][0-9]+").findAll(all).any { Math.abs(Math.abs(it.value.toDouble()) + lng0) * perLng < 100.0 }) close += path
+                if (nearHome(all)) close += path
                 if (path == "/maps/preview/directions") reply(r, 200, googleReply(ends)) else reply(r, 200, ")]}'\n[]")
-            } else if ("/route/v1/driving/" in path && r.url.queryParameter("steps") == "true") {
+            } else if ({
+                    val body = r.body?.let { b -> okio.Buffer().also { b.writeTo(it) }.readUtf8() }.orEmpty()
+                    if (homeIn(URLDecoder.decode(r.url.toString() + " " + body.replace("%", ""), "UTF-8"))) closeElsewhere += r.url.host + path
+                    "/route/v1/driving/" in path
+                }() && r.url.queryParameter("steps") == "true") {
                 val pts = path.substringAfterLast('/').split(';').map { it.split(',').let { (x, y) -> LatLng(y.toDouble(), x.toDouble()) } }
                 open += "${pts.size} " + pts.joinToString(" ") { p -> xy(p).let { "${it.first.toInt()},${it.second.toInt()}" } }
                 if (openUp) reply(r, 200, openReply(pts)) else reply(r, 503)
@@ -135,7 +149,7 @@ class HomeShieldRequestsTest {
         val dir = kotlin.io.path.createTempDirectory("vela-home-shield").toFile().apply { deleteOnExit() }
         val ctx = context(dir)
         val store = CalibrationStore(ctx, http)
-        GoogleMapsDataSource(http, GoogleSession(http, store), store, JsTransforms(store), DiagLog(ctx), noEngine)
+        GoogleMapsDataSource(http, GoogleSession(http, store), store, JsTransforms(store), DiagLog(ctx), engine)
     }
 
     private fun context(dir: File): Context {
@@ -147,9 +161,18 @@ class HomeShieldRequestsTest {
         }
     }
 
-    private val noEngine = object : RouteEngine {
-        override fun isReady(mode: TravelMode) = false
-        override fun route(origin: LatLng, destination: LatLng, mode: TravelMode, avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean, departBearingDeg: Double?, maxMs: Long?) = emptyList<Route>()
+    private var onPhone = 0
+    private val engine = object : RouteEngine {
+        override fun isReady(mode: TravelMode) = phone
+        override fun covers(origin: LatLng, destination: LatLng, mode: TravelMode) = phone
+        override fun route(origin: LatLng, destination: LatLng, mode: TravelMode, avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean, departBearingDeg: Double?, maxMs: Long?): List<Route> {
+            if (!phone) return emptyList()
+            onPhone++
+            val line = way(listOf(origin, destination))
+            val m = len(line)
+            fun step(t: ManeuverType, at: LatLng, d: Double) = Maneuver(t, "", at, d, d / 6, road = "Russell Boulevard")
+            return listOf(Route(line, listOf(RouteLeg(m, m / 6, null, listOf(step(ManeuverType.DEPART, line.first(), m), step(ManeuverType.ARRIVE, line.last(), 0.0)))), m, m / 6, null))
+        }
     }
 
     /** No point Google got is nearer the home than its stand-in, and [asked] says it was asked at all. */
@@ -160,6 +183,7 @@ class HomeShieldRequestsTest {
             assertTrue("$path got ${xy(p)}", fromStandIn < 1.0 || fromStandIn > HomeShield.ZONE_M)
         }
         assertEquals("a number close to the home's longitude", emptyList<String>(), close.toList())
+        if (phone) assertEquals("nor to any other server", emptyList<String>(), closeElsewhere.toList())
     }
 
     private fun drive(from: LatLng, to: LatLng, stops: List<LatLng> = emptyList(), urgent: Boolean = false, heading: Double? = null) = runBlocking {
@@ -180,9 +204,11 @@ class HomeShieldRequestsTest {
         assertHidden()
         assertReal(r, far, home)
         assertTrue(r.hasLiveTraffic)
-        // Google's 8 m/s, home by the open router's own way: no piece is asked for.
-        assertEquals(1_000.0, r.durationInTrafficSeconds!!, 60.0)
-        assertEquals("$open", 1, open.size)
+        assertEquals("google's 8 m/s", 1_000.0, r.durationInTrafficSeconds!!, 60.0)
+        // With no roads on the phone the open router is asked for the last streets, and gets the home there alone.
+        assertEquals("$open", 2, open.size)
+        assertEquals("2 8000,0 399,300", open[0])
+        assertTrue("${open[1]}", open[1].startsWith("2 135") && open[1].endsWith(" 0,0"))
     }
 
     @Test fun `a drive from home, and one from a street nearby`() {
@@ -260,5 +286,53 @@ class HomeShieldRequestsTest {
         assertHidden(asked = false)
         runBlocking { source.reverseGeocode(far) }
         assertTrue("a pin elsewhere still goes to google", sent.isNotEmpty())
+    }
+
+    @Test fun `with the roads on the phone no server gets the home, from it, to it or by it`() {
+        phone = true
+        val r = drive(far, home).first()
+        assertReal(r, far, home)
+        assertTrue("google's traffic", r.hasLiveTraffic)
+        assertEquals(1_000.0, r.durationInTrafficSeconds!!, 60.0)
+        assertTrue("the open router was asked too", open.isNotEmpty())
+        assertHidden()
+        assertReal(drive(home, far).first(), home, far)
+        assertReal(drive(far, home, listOf(pt(4_000.0, 0.0), pt(700.0, 0.0))).first(), far, home)
+        assertReal(drive(pt(3_000.0, 0.0), home, urgent = true, heading = 270.0).first(), pt(3_000.0, 0.0), home)
+        // Home as a stop on the way: two trips, each hidden.
+        val through = drive(far, pt(-8_000.0, 0.0), listOf(home)).first()
+        // The fake Google leaves the stand-in on the street 300 m north.
+        assertEquals(16_600.0, through.distanceMeters, 100.0)
+        assertTrue(through.polyline.any { it.distanceTo(home) < 5.0 })
+        assertHidden()
+        runBlocking {
+            val named = source.nameRoute(r, far, home, TravelMode.DRIVE, false, false, false, null, false)
+            assertReal(named, far, home)
+            val around = source.hidingHome(far, emptyList(), home) { a, stops, b -> source.directions(a, b, TravelMode.DRIVE, stops, false, false, false, false, null, null, emptyList(), null) }
+            assertReal(around.first(), far, home)
+            source.driveEta(far, home, emptyList(), false, false, false)
+            source.firstRoutes(home, far, false, false, false)
+            source.reverseGeocode(home)
+        }
+        assertHidden()
+    }
+
+    @Test fun `on foot, by bicycle and down the street the phone goes alone`() {
+        phone = true
+        for (mode in listOf(TravelMode.WALK, TravelMode.BICYCLE)) {
+            val r = runBlocking { source.directions(home, pt(2_000.0, 0.0), mode, emptyList(), false, false, false, false, null, null, emptyList(), null) }.first()
+            assertEquals(2_000.0, r.distanceMeters, 20.0)
+        }
+        assertEquals(700.0, drive(home, pt(700.0, 0.0)).first().distanceMeters, 10.0)
+        assertHidden(asked = false)
+        assertEquals(emptyList<String>(), open.toList())
+    }
+
+    @Test fun `during a drive home the last streets are worked out once`() {
+        phone = true
+        drive(far, home)
+        val first = onPhone
+        repeat(3) { drive(pt(6_000.0 - it * 500.0, 0.0), home) }
+        assertTrue("$first, then $onPhone", onPhone - first <= 6)
     }
 }

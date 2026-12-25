@@ -1,5 +1,6 @@
 package app.vela.core.data.transit
 
+import app.vela.core.data.HomeShield
 import app.vela.core.model.StopDeparture
 import app.vela.core.model.distanceTo
 import app.vela.core.model.StopDepartureLine
@@ -100,8 +101,9 @@ object Transitous {
     /** All transit stops inside the bbox. Null on FAILURE (network/decode) vs empty on a clean
      *  "no stops here" - callers area-cache success only, like the traffic-controls layer. */
     fun stopsInBox(http: OkHttpClient, south: Double, west: Double, north: Double, east: Double): List<MapStop>? {
-        val body = get(http, "${base()}/api/v1/map/stops?min=$south,$west&max=$north,$east") ?: return null
-        return runCatching { json.decodeFromString<List<MapStop>>(body) }.getOrNull()
+        val asked = HomeShield.Box(south, west, north, east)
+        val body = get(http, "${base()}/api/v1/map/stops?" + asked.onGrid().let { "min=${it.south},${it.west}&max=${it.north},${it.east}" }) ?: return null
+        return runCatching { json.decodeFromString<List<MapStop>>(body).filter { LatLng(it.lat, it.lon) in asked } }.getOrNull()
     }
 
     /** Which of the three kinds the map lets a rider pick a stop or a line belongs to. */
@@ -574,7 +576,7 @@ object Transitous {
          *  176 stations in 9.2 KB, against 4,251 in 241 KB with every operator's (2026-11-04). */
         groups: Collection<String>? = null,
     ): List<BikeStation>? = if (off()) null else runCatching {
-        val box = "min=${coord(south)},${coord(west)}&max=${coord(north)},${coord(east)}"
+        val box = HomeShield.Box(south, west, north, east).onGrid().let { "min=${coord(it.south)},${coord(it.west)}&max=${coord(it.north)},${coord(it.east)}" }
         val only = groups?.takeIf { it.isNotEmpty() }
             ?.joinToString(",", prefix = "&providerGroups=") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
             .orEmpty()
@@ -1636,7 +1638,7 @@ object Transitous {
         http: OkHttpClient, south: Double, west: Double, north: Double, east: Double,
     ): List<String>? = if (off()) null else runCatching {
         val url = withLanguage(
-            "${base()}/api/v1/rentals?min=${coord(south)},${coord(west)}&max=${coord(north)},${coord(east)}" +
+            HomeShield.Box(south, west, north, east).onGrid().let { "${base()}/api/v1/rentals?min=${coord(it.south)},${coord(it.west)}&max=${coord(it.north)},${coord(it.east)}" } +
                 "&withProviders=false&withStations=false&withVehicles=false&withZones=false",
         )
         val groups = http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { resp ->

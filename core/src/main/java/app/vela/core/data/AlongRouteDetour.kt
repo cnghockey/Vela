@@ -134,11 +134,13 @@ object AlongRouteDetour {
      * first point is the car. Blocking: call it off the main thread.
      */
     fun fetch(http: OkHttpClient, route: List<LatLng>, places: List<Place>): List<Place>? {
-        if (route.size < 2 || places.isEmpty()) return null
+        // Near Home or Work, the car is priced from where the road comes out of the zone.
+        val road = HomeShield.outside(route)
+        if (road.size < 2 || places.isEmpty()) return null
         val use = places.take(MAX_PLACES)
-        val (before, after) = anchors(route, use)
+        val (before, after) = anchors(road, use)
         val req = Request.Builder()
-            .url(tableUrl(route.first(), before, use, after))
+            .url(tableUrl(road.first(), before, use, after))
             .header("User-Agent", VelaConfig.VELA_UA)
             .build()
         repeat(TRIES) { attempt ->

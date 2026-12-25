@@ -2007,7 +2007,7 @@ internal class NavController(
 
     // Closed roads on the CURRENT route and the notices they come from, how often this drive asked
     // about each (a reroute can lead back into one), and the search for a way around.
-    private val closedRoads = ClosedRoads(appContext, http)
+    private val closedRoads = ClosedRoads(appContext, http, dataSource)
     private var routeClosures: List<app.vela.core.data.RoadEventAlerts.OnRoute> = emptyList()
     private var closureNotices: List<app.vela.core.data.RoadEvent> = emptyList()
     private var closuresAsked: Map<String, Int> = emptyMap()

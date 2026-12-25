@@ -72,8 +72,8 @@ object OverpassTrafficSignals {
         south: Double, west: Double, north: Double, east: Double,
         limit: Int = 6000,
     ): List<TrafficControl>? {
-        val box = "($south,$west,$north,$east)"
-        val query = "[out:json][timeout:25];(${controlSelectors(box)});out $limit;"
+        val asked = HomeShield.Box(south, west, north, east)
+        val query = "[out:json][timeout:25];(${controlSelectors(OverpassEndpoints.box(asked.onGrid()))});out $limit;"
         // Failover across mirrors (see OverpassEndpoints): a 504 from the primary no longer blanks the layer.
         // run() returns null only when EVERY endpoint fails — a real failure, not a genuine empty area.
         return OverpassEndpoints.run(http, query) { body ->
@@ -83,7 +83,7 @@ object OverpassTrafficSignals {
             json.decodeFromStream<SignalsResp>(body.byteStream()).elements.mapNotNull { n ->
                 val lat = n.lat ?: return@mapNotNull null
                 val lng = n.lon ?: return@mapNotNull null
-                TrafficControl(LatLng(lat, lng), kindOf(n.tags))
+                TrafficControl(LatLng(lat, lng), kindOf(n.tags)).takeIf { it.loc in asked }
             }
         }
     }
@@ -106,10 +106,8 @@ object OverpassTrafficSignals {
         limit: Int = 6000,
     ): List<TrafficControl>? {
         if (polyline.size < 2) return emptyList()
-        val pts = sampleForCorridor(polyline, maxPts)
-        val coords = pts.joinToString(",") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lng) }
-        val around = "(around:$radiusM,$coords)"
-        val query = "[out:json][timeout:25];(${controlSelectors(around)});out $limit;"
+        val where = OverpassEndpoints.along(polyline, radiusM) { sampleForCorridor(it, maxPts) }
+        val query = "[out:json][timeout:25];(${where.joinToString("") { controlSelectors(it) }});out $limit;"
         return OverpassEndpoints.run(http, query) { body ->
             json.decodeFromStream<SignalsResp>(body.byteStream()).elements.mapNotNull { n ->
                 val lat = n.lat ?: return@mapNotNull null
@@ -135,10 +133,12 @@ object OverpassTrafficSignals {
     fun fetchAlong(http: OkHttpClient, polyline: List<LatLng>, limit: Int = 4000): List<TrafficControl> {
         if (polyline.size < 2) return emptyList()
         val pad = 0.003 // ~300 m, so a signal just off the sampled line still lands in the box
-        val s = polyline.minOf { it.lat } - pad
-        val n = polyline.maxOf { it.lat } + pad
-        val w = polyline.minOf { it.lng } - pad
-        val e = polyline.maxOf { it.lng } + pad
+        val shown = HomeShield.shown(polyline)
+        if (shown.isEmpty()) return emptyList()
+        val s = shown.minOf { it.lat } - pad
+        val n = shown.maxOf { it.lat } + pad
+        val w = shown.minOf { it.lng } - pad
+        val e = shown.maxOf { it.lng } + pad
         val box = "($s,$w,$n,$e)"
         val query = "[out:json][timeout:25];(node[\"highway\"=\"traffic_signals\"]$box;node[\"railway\"=\"level_crossing\"]$box;);out $limit;"
         return OverpassEndpoints.run(http, query) { body ->

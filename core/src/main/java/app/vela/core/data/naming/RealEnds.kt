@@ -10,26 +10,39 @@ import app.vela.core.model.Route
 import app.vela.core.model.RouteLeg
 import app.vela.core.model.distanceTo
 import app.vela.core.nav.RouteProjection
-import kotlin.math.abs
 
 /**
- * Google's route between stand-ins ([HomeShield]) made into the route between the real places.
- * Google's line is cut where it comes out of the zone round the stand-in, or into it, and the open
- * router's way takes over there. It never runs to the stand-in itself.
+ * A route between stand-ins ([HomeShield]) made into the route between the real places. Its line is
+ * cut where it comes out of the zone round the stand-in, or into it, and another way takes over
+ * there ([app.vela.core.data.HomeTrips]). It never runs to the stand-in itself.
  */
 object RealEnds {
-    /** An open route is on Google's road at a point when it passes this close, the same way. Wider
-     *  would take the service road beside a highway for the highway. */
-    private const val ON_ROAD_M = 15.0
-    private const val SAME_WAY_DEG = 45.0
-    /** The joint is spread over this much of the open router's line: the two lines run some meters
+    /** The joint is spread over this much of the new end's line: the two lines run some meters
      *  apart, and end to end that step to the side reads as a turn. */
     private const val JOINT_M = 20.0
+    /** A junction this close to the part of the line that stays is still on it. */
+    private const val ON_LINE_M = 40.0
     /** Google's time for the first or last 800 to 1,500 m of a trip over the open router's for the
      *  same streets: 1.17 in the middle of 32 such ends in Montréal (2026-12-24, at night). At 1.2
-     *  the error is 34 s on average. The pace of the streets that lead to the stand-in, in place of
-     *  this, was up to 2.5 minutes too slow. */
-    private const val CITY_PACE = 1.2
+     *  the error is 34 s on average. */
+    private const val OPEN_PACE = 1.2
+    /** The phone's router puts a city street at 1.7 times the open router's time, now more, now
+     *  less. This much of its seconds and the rest by length came within 25 s of the open router's
+     *  at [OPEN_PACE], in the middle of 24 last legs in Montréal (2026-12-24). */
+    private const val PHONE_PACE = 0.35
+    private const val PHONE_MPS = 16.0
+
+    /** [r], a way from the phone's router or from the open one, with about the time Google gives
+     *  such streets. */
+    fun paced(r: Route, byPhone: Boolean): Route {
+        val s = if (byPhone) r.durationSeconds * PHONE_PACE + r.distanceMeters / PHONE_MPS else r.durationSeconds * OPEN_PACE
+        val k = if (r.durationSeconds > 0.0) s / r.durationSeconds else 0.0
+        return r.copy(
+            durationSeconds = s,
+            legs = r.legs.map { l -> l.copy(durationSeconds = l.durationSeconds * k, maneuvers = l.maneuvers.map { it.copy(durationSeconds = it.durationSeconds * k) }) },
+            legTimes = r.legTimes.map { it.copy(typicalSeconds = it.typicalSeconds * k) },
+        )
+    }
 
     /** Meters along [line] where it leaves the zone round [center] for the first time. */
     fun out(line: List<LatLng>, center: LatLng): Double? {
@@ -56,19 +69,6 @@ object RealEnds {
         return cum[inside] + (cum[outside] - cum[inside]) * hi
     }
 
-    /** The part of the first of [open] that passes [at] on the course [courseDeg]: up to there
-     *  ([before]), or from there on. */
-    fun follow(open: List<Route>, at: LatLng, courseDeg: Double, before: Boolean): Route? = open.firstNotNullOfOrNull { r ->
-        val cum = RouteProjection.cumulative(r.polyline)
-        val m = RouteProjection.alongMeters(r.polyline, cum, at, ON_ROAD_M) ?: return@firstNotNullOfOrNull null
-        if (abs(RouteGeometry.bearingDelta(RouteProjection.bearingAt(r.polyline, cum, m), courseDeg)) > SAME_WAY_DEG) return@firstNotNullOfOrNull null
-        val (a, b) = if (before) 0.0 to m else m to cum.last()
-        if (b - a < 1.0) return@firstNotNullOfOrNull null
-        val steps = steps(r, a, b)
-        val seconds = steps.sumOf { it.durationSeconds }
-        Route(HybridRoute.slice(r.polyline, a, b), listOf(RouteLeg(b - a, seconds, null, steps)), b - a, seconds, null, source = r.source)
-    }
-
     /** A straight way through [points], for when no router answers. */
     fun straight(points: List<LatLng>): Route {
         val m = points.zipWithNext().sumOf { (a, b) -> a.distanceTo(b) }
@@ -78,70 +78,88 @@ object RealEnds {
     }
 
     /**
-     * [google] with [head] in place of its first [fromM] meters and [tail] in place of all after
-     * [toM]. A null one leaves that end as it is. Everything Google says along the part that stays
-     * (its traffic, clock, exits, street names) moves with it. The new parts have no traffic of
-     * their own: they take the open router's time and [CITY_PACE].
+     * [r] with [head] in place of its first [fromM] meters and [tail] in place of all after [toM].
+     * A null one leaves that end as it is. Everything [r] knows along the part that stays (traffic,
+     * clock, limits, exits, street names) moves with it. The new parts have no traffic of their own.
      */
-    fun join(google: Route, head: Route?, fromM: Double, tail: Route?, toM: Double): Route {
-        val total = RouteProjection.cumulative(google.polyline).last()
+    fun join(r: Route, head: Route?, fromM: Double, tail: Route?, toM: Double): Route {
+        val total = RouteProjection.cumulative(r.polyline).last()
         val a = if (head == null) 0.0 else fromM
         val b = if (tail == null) total else toM
-        val typical = google.durationSeconds
-        val live = google.durationInTrafficSeconds
-        val before = google.timeShare(0.0, a, total)
-        val after = google.timeShare(b, total, total)
+        val typical = r.durationSeconds
+        val live = r.durationInTrafficSeconds
+        val before = r.timeShare(0.0, a, total)
+        val after = r.timeShare(b, total, total)
         val headM = head?.distanceMeters ?: 0.0
         val tailM = tail?.distanceMeters ?: 0.0
-        val headS = head?.let { it.durationSeconds * CITY_PACE } ?: 0.0
-        val tailS = tail?.let { it.durationSeconds * CITY_PACE } ?: 0.0
-        val kept = StopLegs.googleLegs(google.copy(legTimes = emptyList()), listOfNotNull(a.takeIf { head != null }, b.takeIf { tail != null }))[if (head == null) 0 else 1]
+        val headS = head?.durationSeconds ?: 0.0
+        val tailS = tail?.durationSeconds ?: 0.0
+        val kept = StopLegs.googleLegs(r.copy(legTimes = emptyList()), listOfNotNull(a.takeIf { head != null }, b.takeIf { tail != null }))[if (head == null) 0 else 1]
+        val keptCum = RouteProjection.cumulative(kept.polyline)
+        fun stays(p: LatLng) = RouteProjection.alongMeters(kept.polyline, keptCum, p, ON_LINE_M) != null
 
-        val line = ArrayList<LatLng>()
-        fun add(pts: List<LatLng>) { for (p in pts) if (line.isEmpty() || line.last().distanceTo(p) > 0.05) line += p }
-        head?.let { add(if (headM > JOINT_M * 5) HybridRoute.slice(it.polyline, 0.0, headM - JOINT_M) else it.polyline) }
-        add(kept.polyline)
-        tail?.let { add(if (tailM > JOINT_M * 5) HybridRoute.slice(it.polyline, JOINT_M, Double.MAX_VALUE) else it.polyline) }
+        fun lineOf(middle: List<LatLng>): List<LatLng> {
+            val line = ArrayList<LatLng>()
+            fun add(pts: List<LatLng>) { for (p in pts) if (line.isEmpty() || line.last().distanceTo(p) > 0.05) line += p }
+            head?.let { add(if (headM > JOINT_M * 5) HybridRoute.slice(it.polyline, 0.0, headM - JOINT_M) else it.polyline) }
+            add(middle)
+            tail?.let { add(if (tailM > JOINT_M * 5) HybridRoute.slice(it.polyline, JOINT_M, Double.MAX_VALUE) else it.polyline) }
+            return line
+        }
+        // The line to draw runs beside the one to drive: it is cut at the same places.
+        val drawn = r.drawPolyline?.takeIf { it.size >= 2 }?.let { d ->
+            val cum = RouteProjection.cumulative(d)
+            val i = if (head == null) 0.0 else RouteProjection.alongMeters(d, cum, kept.polyline.first(), ON_LINE_M)
+            val j = if (tail == null) cum.last() else RouteProjection.alongMeters(d, cum, kept.polyline.last(), ON_LINE_M)
+            if (i == null || j == null || j <= i) null else lineOf(HybridRoute.slice(d, i, j))
+        }
 
-        fun paced(r: Route, s: Double) = r.maneuvers.map { it.copy(durationSeconds = if (r.durationSeconds > 0.0) it.durationSeconds * s / r.durationSeconds else 0.0) }
-        val steps = fold(listOfNotNull(head?.let { paced(it, headS) }, steps(google, a, b), tail?.let { paced(it, tailS) }))
-        val distance = headM + (b - a) + tailM
-        val newTypical = typical * (1.0 - before - after) + headS + tailS
-        val newLive = live?.let { it * (1.0 - before - after) + headS + tailS }
-        val k = if (google.distanceMeters > 0.0) total / google.distanceMeters else 1.0
-        fun ends(l: LegTime, first: Boolean, last: Boolean): LegTime {
-            val gone = (if (first) before else 0.0) + (if (last) after else 0.0)
-            val s = (if (first) headS else 0.0) + (if (last) tailS else 0.0)
+        val steps = fold(listOfNotNull(head?.maneuvers, steps(r, a, b), tail?.maneuvers))
+        val k = if (r.distanceMeters > 0.0) total / r.distanceMeters else 1.0
+        fun ends(i: Int, of: Int, m: Double, typicalS: Double, liveS: Double?): LegTime {
+            val gone = (if (i == 0) before else 0.0) + (if (i == of - 1) after else 0.0)
+            val s = (if (i == 0) headS else 0.0) + (if (i == of - 1) tailS else 0.0)
             return LegTime(
-                l.distanceMeters * k + (if (first) headM - a else 0.0) + (if (last) tailM - (total - b) else 0.0),
-                l.typicalSeconds - gone * typical + s, l.trafficSeconds?.let { t -> t - gone * (live ?: typical) + s },
+                m * k + (if (i == 0) headM - a else 0.0) + (if (i == of - 1) tailM - (total - b) else 0.0),
+                typicalS - gone * typical + s, liveS?.let { t -> t - gone * (live ?: typical) + s },
             )
         }
-        return google.copy(
-            polyline = line,
-            legs = listOf(RouteLeg(distance, newTypical, newLive, steps)),
-            distanceMeters = distance,
+        val newTypical = typical * (1.0 - before - after) + headS + tailS
+        val newLive = live?.let { it * (1.0 - before - after) + headS + tailS }
+        return r.copy(
+            polyline = lineOf(kept.polyline),
+            drawPolyline = drawn,
+            legs = listOf(RouteLeg(headM + (b - a) + tailM, newTypical, newLive, steps)),
+            distanceMeters = headM + (b - a) + tailM,
             durationSeconds = newTypical,
             durationInTrafficSeconds = newLive,
             trafficSpans = kept.trafficSpans.map { it.copy(startMeters = it.startMeters + headM) },
             clock = kept.clock?.between(headM, headS, tailM, tailS),
-            legTimes = google.legTimes.mapIndexed { i, l -> ends(l, i == 0, i == google.legTimes.lastIndex) },
-            typicalLowSeconds = google.typicalLowSeconds?.plus(newTypical - typical),
-            typicalHighSeconds = google.typicalHighSeconds?.plus(newTypical - typical),
+            legTimes = r.legTimes.mapIndexed { i, l -> ends(i, r.legTimes.size, l.distanceMeters, l.typicalSeconds, l.trafficSeconds) },
+            typicalLowSeconds = r.typicalLowSeconds?.plus(newTypical - typical),
+            typicalHighSeconds = r.typicalHighSeconds?.plus(newTypical - typical),
             exitSigns = kept.exitSigns,
             stepNames = kept.stepNames,
             stepHeads = kept.stepHeads,
-            // Every turn of the new parts counts as one of Google's, or it would be left unsaid
-            // where Google "has no step".
-            stepPoints = if (google.stepPoints.isEmpty()) emptyList() else
+            stepPoints = if (r.stepPoints.isEmpty()) emptyList() else
                 head?.maneuvers.orEmpty().map { it.location } + kept.stepPoints + tail?.maneuvers.orEmpty().map { it.location },
-            googleLegSides = if (tail == null || google.googleLegSides.isEmpty()) google.googleLegSides else google.googleLegSides.dropLast(1) + null,
-            googleLegEnds = if (tail == null || google.googleLegEnds.isEmpty()) google.googleLegEnds else google.googleLegEnds.dropLast(1) + null,
+            googleLegSides = if (tail == null || r.googleLegSides.isEmpty()) r.googleLegSides else r.googleLegSides.dropLast(1) + null,
+            googleLegEnds = if (tail == null || r.googleLegEnds.isEmpty()) r.googleLegEnds else r.googleLegEnds.dropLast(1) + null,
+            limitSpans = head?.limitSpans.orEmpty() +
+                r.limitSpans.mapNotNull { s ->
+                    val from = maxOf(s.startMeters, a)
+                    val to = minOf(s.startMeters + s.lengthMeters, b)
+                    if (to - from < 1.0) null else s.copy(startMeters = from - a + headM, lengthMeters = to - from)
+                } + tail?.limitSpans.orEmpty().map { it.copy(startMeters = it.startMeters + headM + (b - a)) },
+            diverges = r.diverges.filter { stays(it.at) },
+            passLanes = r.passLanes.filter { stays(it.at) },
+            sharedRoads = r.sharedRoads.filter { it.line.any(::stays) } + head?.sharedRoads.orEmpty() + tail?.sharedRoads.orEmpty(),
+            roadNamesLatin = head?.roadNamesLatin.orEmpty() + tail?.roadNamesLatin.orEmpty() + r.roadNamesLatin,
         )
     }
 
-    /** The steps of [r] from [fromM] to [toM] along its line. The one under way at [fromM] becomes
-     *  a departure on the road the car is then on. */
+    /** [r]'s steps from [fromM] to [toM] along its line. The one under way at [fromM] becomes a
+     *  departure on the road the car is then on. */
     private fun steps(r: Route, fromM: Double, toM: Double): List<Maneuver> {
         val sum = r.maneuvers.sumOf { it.distanceMeters }
         if (sum <= 0.0) return emptyList()
@@ -157,11 +175,11 @@ object RealEnds {
             val len = (minOf(at, toM) - maxOf(start, fromM)) / k
             val s = m.durationSeconds * len / m.distanceMeters
             val gone = (fromM - start) / k
-            out += if (gone <= 0.0) m.copy(distanceMeters = len, durationSeconds = s) else {
+            out += if (gone <= 0.0) m.copy(distanceMeters = len, durationSeconds = s, renames = m.renames.filter { it.atMeters < len }) else {
                 val (road, ref) = m.roadAt(gone)
                 m.copy(
                     type = ManeuverType.DEPART, location = RouteProjection.pointAt(r.polyline, cum, fromM), distanceMeters = len, durationSeconds = s,
-                    road = road, ref = ref, renames = m.renames.filter { it.atMeters > gone }.map { it.copy(atMeters = it.atMeters - gone) },
+                    road = road, ref = ref, renames = m.renames.filter { it.atMeters > gone }.map { it.copy(atMeters = it.atMeters - gone) }.filter { it.atMeters < len },
                 )
             }
         }
