@@ -1,7 +1,5 @@
 package app.vela.core.data
 
-import app.vela.core.model.LatLng
-import app.vela.core.model.distanceTo
 import app.vela.core.nostr.Hex
 import app.vela.core.nostr.NostrEvent
 import app.vela.core.nostr.NostrRelays
@@ -10,14 +8,11 @@ import okhttp3.OkHttpClient
 
 /**
  * What keeps a driver's own road reports from telling where they live. A report is public and
- * carries an exact position, so none is sent near Home or Work ([nearAny]), and the relays, which
+ * carries an exact position, so none is sent near Home or Work ([HomeShield.silent]), and the relays, which
  * keep a report for 14 days, are asked to delete it (NIP-09) once it no longer shows.
  */
 object RoadReportCleanup {
     const val KIND_DELETE = 5
-
-    /** No report is sent, and no driver is asked about one, this close to Home or Work. */
-    const val PRIVATE_RADIUS_M = 1_000.0
 
     /** After a request every relay took, they are asked once more this much later. */
     const val RECHECK_S = 3_600L
@@ -28,9 +23,6 @@ object RoadReportCleanup {
 
     /** [Pass.nextS] when the relays hold no report of the driver's. */
     const val NEVER = Long.MAX_VALUE
-
-    /** True when [at] is within [PRIVATE_RADIUS_M] of one of [places]. */
-    fun nearAny(at: LatLng, places: List<LatLng>): Boolean = places.any { it.distanceTo(at) <= PRIVATE_RADIUS_M }
 
     /** The ids to delete now, and when the next of the others stops showing ([NEVER]: none left). */
     data class Plan(val delete: List<String>, val nextS: Long)

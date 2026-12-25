@@ -2,8 +2,6 @@ package app.vela.core.data
 
 import app.vela.core.model.LatLng
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RoadReportCleanupTest {
@@ -58,17 +56,5 @@ class RoadReportCleanupTest {
     @Test
     fun theRequestNamesEachReportAndTheirKind() {
         assertEquals(listOf(listOf("e", "a"), listOf("e", "b"), listOf("k", "1315")), RoadReportCleanup.deleteTags(listOf("a", "b")))
-    }
-
-    @Test
-    fun nothingIsSentWithinAKilometerOfHomeOrWork() {
-        val home = LatLng(38.5449, -121.7405)
-        val work = LatLng(38.6000, -121.5000)
-        fun north(of: LatLng, m: Double) = LatLng(of.lat + m / 111_320.0, of.lng)
-        assertTrue(RoadReportCleanup.nearAny(home, listOf(home, work)))
-        assertTrue(RoadReportCleanup.nearAny(north(home, 980.0), listOf(home, work)))
-        assertTrue(RoadReportCleanup.nearAny(north(work, 980.0), listOf(home, work)))
-        assertFalse(RoadReportCleanup.nearAny(north(home, 1_020.0), listOf(home, work)))
-        assertFalse(RoadReportCleanup.nearAny(home, emptyList()))
     }
 }

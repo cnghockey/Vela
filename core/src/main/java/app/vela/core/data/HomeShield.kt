@@ -51,6 +51,8 @@ object HomeShield {
     /** A search over the zone asks for a window this tall at least, so it still holds the view. */
     const val SEARCH_SPAN_M = 3_000.0
 
+    /** A corner of the 2 km grid is up to 1.6 km from the place. */
+    private const val NO_STAND_IN_ZONE_M = 2_600.0
     private const val RING_MIN_M = 300.0
     private const val RING_MAX_M = 600.0
     /** Where a drawn point may end up once it is moved to a street. The far end keeps the place
@@ -102,6 +104,16 @@ object HomeShield {
 
     /** Whether [p] is Home or Work. */
     fun isPlace(p: LatLng): Boolean = spots().at(p) != null
+
+    /**
+     * Whether something public that was made at [p], a road report, could tell where Home or Work is.
+     * The place where a driver never reports is a hole on everyone's map, and its middle can be read
+     * from many reports. So the hole is round the stand-in. While there is none, it is a wider one
+     * round a corner of the 2 km grid.
+     */
+    fun silent(p: LatLng): Boolean = spots().any { s ->
+        if (s.at != null) p.distanceTo(s.at) <= ZONE_M else p.distanceTo(roughly(s.place)) <= NO_STAND_IN_ZONE_M
+    }
 
     /** Whether a trip from [origin] to [destination] would show a server Home or Work. */
     fun hides(origin: LatLng, destination: LatLng): Boolean = spots().let { it.around(origin) != null || it.at(destination) != null }

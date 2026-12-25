@@ -2185,14 +2185,9 @@ internal class NavController(
         val r = routeReports[i].report
         reportsAsked = reportsAsked + r.id
         // A vote is public too, and says the car was here.
-        if (nearHomeOrWork(r.at)) return
+        if (app.vela.core.data.HomeShield.silent(r.at)) return
         app.vela.ui.RoadReport.ask.value = app.vela.ui.RoadReport.Ask(r.id, r.type, System.currentTimeMillis() + ASK_SHOW_MS)
     }
-
-    /** True when [at] is so close to the saved Home or Work that a report or a vote there could
-     *  tell where they are. */
-    private fun nearHomeOrWork(at: LatLng): Boolean =
-        app.vela.core.data.RoadReportCleanup.nearAny(at, listOfNotNull(_state.value.home, _state.value.work).map { it.location })
 
     /** Ask the relays to delete the driver's own reports that no longer show, when any may be
      *  due ([app.vela.ui.RoadReportClean]). Called each time the app comes to the screen; a pass
@@ -2219,7 +2214,7 @@ internal class NavController(
             host.flashStatus(appContext.getString(R.string.road_report_no_fix))
             return
         }
-        if (nearHomeOrWork(here)) {
+        if (app.vela.core.data.HomeShield.silent(here)) {
             host.flashStatus(appContext.getString(R.string.road_report_near_home), 6000L)
             return
         }

@@ -188,6 +188,9 @@ router works out the first and last streets.
   a line goes to Overpass without its ends in a zone (`HomeShield.outside`), with the whole zone as
   a box in their place, and a box round the car is widened to a grid of 0.01 degrees
   (`HomeShield.Box.onGrid`). One centered on the car would tell where it is.
+- A road report and a "Still there?" vote are public (NavSTR). None is sent in the zone
+  (`HomeShield.silent`): many reports would show the hole they leave out, and its middle. With no
+  stand-in yet, the hole is 2.6 km around a corner of the 0.02 degree grid.
 - `googleDirections` refuses a request that still holds one of these points
   (`HomeShield.leaks`), whoever makes it.
 - Not covered: a transit or shared-bike trip (Transitous gets the real ends), a search or a pin

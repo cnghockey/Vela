@@ -118,6 +118,20 @@ class HomeShieldTest {
         assertEquals(s, from(home))
     }
 
+    @Test fun `no road report leaves the zone round the stand-in, whose middle is not the home`() {
+        assertFalse(HomeShield.silent(home))
+        val kept = with(home)
+        fun ring(c: LatLng, m: Double) = (0 until 360 step 15).map { c.destinationPoint(m, it.toDouble()) }
+        // No stand-in yet: a wider zone round a corner of the grid, the home well inside.
+        assertTrue((ring(home, 900.0) + home).all(HomeShield::silent))
+        assertTrue(ring(HomeShield.roughly(home), 2_500.0).all(HomeShield::silent))
+        assertTrue(ring(HomeShield.roughly(home), 2_700.0).none(HomeShield::silent))
+        val at = home.destinationPoint(500.0, 70.0)
+        kept.all = listOf(HomeShield.StandIn(home, at))
+        assertTrue((ring(home, 240.0) + home + ring(at, 980.0)).all(HomeShield::silent))
+        assertTrue(ring(at, 1_020.0).none(HomeShield::silent))
+    }
+
     @Test fun `a trip that stays near home is not asked at all`() {
         with(home)
         assertNull(HomeShield.trip(router(), bare, home, emptyList(), home.destinationPoint(200.0, 0.0)))
