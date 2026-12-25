@@ -40,6 +40,7 @@
     <string name="hide_address_search_open">Tor isn\'t connected, so Google wasn\'t asked. These results are from open map data.</string>
     <string name="hide_address_search_none">Tor isn\'t connected, so Google wasn\'t asked, and open map data has nothing for \"%1$s\".</string> <!-- format: what was typed -->
     <string name="tor_card_title">Tor isn\'t connected</string>
+    <string name="tor_card_silent">Google doesn\'t answer through Tor</string>
     <string name="tor_card_body">No live traffic for now. NavSTR keeps trying.</string>
     <string name="tor_card_cost_driving">Without Tor, Google sees your IP until this trip ends.</string>
     <string name="tor_card_cost">Without Tor, Google sees your IP until your trip ends or you leave NavSTR.</string>

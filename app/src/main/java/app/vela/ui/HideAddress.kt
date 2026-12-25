@@ -41,12 +41,12 @@ object HideAddress {
         send(context, value)
     }
 
-    /** Is there a choice to make ([app.vela.ui.nav.TorCard])? Google was needed and not asked, and
-     *  Tor is still not connected though the phone has a network. */
-    val asks: Boolean get() = asks(on.value && !paused.value, TorLink.missed.value, TorLink.online.value, TorLink.state.value)
+    /** Is there a choice to make ([app.vela.ui.nav.TorCard])? The phone has a network, and Google was
+     *  needed while Tor is not connected or does not answer through it. */
+    val asks: Boolean get() = asks(on.value && !paused.value, TorLink.missed.value, TorLink.silent.value, TorLink.online.value, TorLink.state.value)
 
-    internal fun asks(uses: Boolean, missed: Boolean, online: Boolean, state: TorLink.State): Boolean =
-        uses && missed && online && (state == TorLink.State.CONNECTING || state == TorLink.State.UNREACHABLE)
+    internal fun asks(uses: Boolean, missed: Boolean, silent: Boolean, online: Boolean, state: TorLink.State): Boolean =
+        uses && online && (silent || missed && (state == TorLink.State.CONNECTING || state == TorLink.State.UNREACHABLE))
 
     /** "Go on without Tor": Google is asked directly, and sees the IP, until [comeBack]. The setting
      *  stays on, so the next start of the app uses Tor again whatever happens. */

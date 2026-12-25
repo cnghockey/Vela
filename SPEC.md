@@ -227,9 +227,16 @@ directly. A request goes through the tunnel or fails with `TorNotConnectedExcept
   its connections are opened again, then Tor is started again after 24, 48 and 96 s more. The waits
   are four times as long while it loads its directory. `TorLink` leaves one line per change in
   `NetTimes`, so a log that a user sends says what Tor did.
+- Tor says it is connected for as long as a network fades (a car that leaves home Wi-Fi: 40 s in a
+  laptop test, connections open and silent), so a request to Google that gets no answer in 10 s is
+  what tells (`GoogleViaTor.unanswered`; photos, and a request asked before another's answer, do not
+  count). `TorLink` then opens Tor's connections again, once a minute at most: a page came 1.9 s
+  later on a network that works, and on a dead one Tor now says it is not connected. A second
+  request without an answer in that minute, or a refusal on two paths, shows `TorCard` with "Google
+  doesn't answer through Tor", until Google answers.
 - `TorCard` shows over the map, the route screen and a drive while Google was needed, Tor is not
-  connected and the phone has had a network for 8 s (`HideAddress.asks`), so it does not come and go
-  while Tor changes networks. It has no clock and no X. "Reconnect"
+  connected and the phone has had a network for 8 s (`HideAddress.asks`; 3 s after a request without an
+  answer), so it does not come and go while Tor connects again. It has no clock and no X. "Reconnect"
   starts Tor again (`TorLink.retry`). "Go on without Tor" asks Google directly, in a new session,
   until the trip ends or the app leaves the screen with no drive on (`HideAddress.goWithout`,
   `comeBack`); the setting stays on, so a new start of the app uses Tor.
@@ -253,7 +260,7 @@ directly. A request goes through the tunnel or fails with `TorNotConnectedExcept
   fails at once until Tor is connected. A search takes the failure as a refusal (5.6): the open
   search answers and a card says Tor is not connected. It starts no hold, since Google refused
   nothing. A route is the open router's, without live traffic; `TorCard` says so, or a card that
-  goes by itself when Tor is connected and Google did not answer through it. After 45 s the setting
+  goes by itself when only the route's own request failed. After 45 s the setting
   says Tor cannot be reached; it is still tried.
 - Google turns some exits away (HTTP 403, a 429 or the sorry page). The request is asked once more
   on another path (`GoogleViaTor.renewed`: Tor's `NEWNYM`, a new engine, idle connections closed),

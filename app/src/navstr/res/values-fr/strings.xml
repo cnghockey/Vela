@@ -38,6 +38,7 @@
     <string name="hide_address_search_open">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google. Ces résultats viennent des données cartographiques ouvertes.</string>
     <string name="hide_address_search_none">Tor n\'est pas connecté, alors NavSTR n\'a rien demandé à Google, et les données cartographiques ouvertes n\'ont rien pour « %1$s ».</string>
     <string name="tor_card_title">Tor n\'est pas connecté</string>
+    <string name="tor_card_silent">Google ne répond pas par Tor</string>
     <string name="tor_card_body">Pas de trafic en temps réel pour l\'instant. NavSTR continue d\'essayer.</string>
     <string name="tor_card_cost_driving">Sans Tor, Google voit votre IP jusqu\'à la fin de ce trajet.</string>
     <string name="tor_card_cost">Sans Tor, Google voit votre IP jusqu\'à la fin de votre trajet ou jusqu\'à ce que vous quittiez NavSTR.</string>

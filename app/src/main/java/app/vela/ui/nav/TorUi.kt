@@ -23,8 +23,9 @@ import app.vela.ui.SheetPalette
 import app.vela.ui.TimedPromptButton
 import app.vela.ui.theme.isAppInDarkTheme
 
-/** Tor is not connected and Google was needed ([HideAddress.asks]). It has no clock and no X: it
- *  goes when Tor is connected, or when the user goes on without it. */
+/** Google was needed and Tor is not connected, or Google does not answer through it
+ *  ([HideAddress.asks]). It has no clock and no X: it goes when Google can be asked again, or when
+ *  the user goes on without Tor. */
 @Composable
 internal fun TorCard(driving: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -37,6 +38,7 @@ internal fun TorCard(driving: Boolean, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
                 when {
+                    TorLink.state.value == TorLink.State.CONNECTED -> stringResource(R.string.tor_card_silent)
                     !trying -> stringResource(R.string.tor_card_title)
                     percent in 1..99 -> stringResource(R.string.hide_address_connecting_percent, percent)
                     else -> stringResource(R.string.hide_address_connecting)

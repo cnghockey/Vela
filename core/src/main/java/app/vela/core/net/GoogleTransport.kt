@@ -70,6 +70,7 @@ object GoogleTransport {
             ?: GoogleUsage.kindOf(request.url.host, request.url.encodedPath, request.url.encodedQuery)
         GoogleUsage.record(kind, url = if (GoogleUsage.trace != null) request.url.toString() else null)
         val from = System.nanoTime()
+        val throughTor = kind != "images" && GoogleViaTor.carries(request.url.host)
         fun ms() = (System.nanoTime() - from) / 1_000_000
         var before = "" // what the installed transport did when it did not answer
         fun note(end: String) {
@@ -91,15 +92,20 @@ object GoogleTransport {
             val sentOn = GoogleViaTor.epoch()
             val answer = send()
             // A photo's 403 is about the photo.
-            if (kind == "images" || !GoogleViaTor.carries(request.url.host) || !GoogleViaTor.turnedAway(answer)) return@Interceptor answer
+            if (!throughTor) return@Interceptor answer
+            if (!GoogleViaTor.turnedAway(answer)) { GoogleViaTor.answered(); return@Interceptor answer }
             // Google turned this Tor exit away: once more by another one.
             val last = if (GoogleViaTor.renewed(sentOn)) { answer.close(); send() } else answer
-            if (last.code != 403) return@Interceptor last
+            if (last.code != 403) {
+                if (GoogleViaTor.turnedAway(last)) GoogleViaTor.unanswered(from / 1_000_000) else GoogleViaTor.answered()
+                return@Interceptor last
+            }
             last.close()
             throw GoogleRefusedException("HTTP 403 for this Tor exit")
         } catch (e: IOException) {
             // Canceled by the app is not a failure; a call past its own deadline reads as canceled too.
             if (!chain.call().isCanceled() || ms() >= SLOW_IMAGE_MS) note("failed: ${NetTimes.why(e)}")
+            if (throughTor && e !is TorNotConnectedException && (!chain.call().isCanceled() || ms() >= GoogleViaTor.noAnswerMs)) GoogleViaTor.unanswered(from / 1_000_000)
             throw e
         }
     }

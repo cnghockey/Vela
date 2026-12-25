@@ -22,6 +22,7 @@ import java.net.Socket
 import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -152,6 +153,51 @@ class GoogleViaTorTest {
         GoogleViaTor.connected(tor.port)
         get("www.google.com")
         assertEquals(1, missed)
+    }
+
+    private fun heard() = CopyOnWriteArrayList<Boolean>().also { GoogleViaTor.onAnswer = it::add }
+
+    /** Tor says it is connected while a network fades: the request without an answer is what tells. */
+    @Test fun aRequestWithoutAnAnswerIsReported() {
+        GoogleViaTor.noAnswerMs = 300
+        val heard = heard()
+        on()
+        get("www.google.com")
+        assertEquals(listOf(true), heard.toList())
+        tor.answer = { Thread.sleep(3_000); "200 late" }
+        throws<IOException> { get("www.google.com", client = http.newBuilder().callTimeout(500, TimeUnit.MILLISECONDS).build()) }
+        assertEquals(listOf(true, false), heard.toList())
+        throws<IOException> { get("www.google.com", client = http.newBuilder().callTimeout(100, TimeUnit.MILLISECONDS).build()) }
+        assertEquals("canceled too soon to say anything", 2, heard.size)
+    }
+
+    @Test fun anotherOnesAnswerOrANewConnectionClearsTor() {
+        val heard = heard()
+        on()
+        val asked = GoogleViaTor.now()
+        Thread.sleep(5)
+        get("www.google.com")
+        GoogleViaTor.unanswered(asked)
+        assertEquals("another one was answered since", listOf(true), heard.toList())
+        val before = GoogleViaTor.now() + 1
+        Thread.sleep(5)
+        GoogleViaTor.connecting()
+        GoogleViaTor.unanswered(before)
+        GoogleViaTor.connected(tor.port)
+        GoogleViaTor.unanswered(before)
+        assertEquals("asked before Tor connected again", 1, heard.size)
+        GoogleViaTor.unanswered(GoogleViaTor.now())
+        assertEquals(listOf(true, false), heard.toList())
+    }
+
+    @Test fun aRefusalOnTwoPathsIsReportedAndAPhotoIsNot() {
+        val heard = heard()
+        on()
+        tor.answer = { "403 no" }
+        throws<GoogleRefusedException> { get("www.google.com") }
+        assertEquals(listOf(false), heard.toList())
+        get("lh3.googleusercontent.com", "/p/a")
+        assertEquals(1, heard.size)
     }
 
     /** A client with none of the app's own rules: the process's proxy rule alone keeps it off. */

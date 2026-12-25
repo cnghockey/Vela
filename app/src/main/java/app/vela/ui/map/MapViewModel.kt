@@ -8218,8 +8218,8 @@ class MapViewModel @Inject constructor(
                 // A fetch that found nothing must not leave the Start-pill auto-start armed for
                 // the next, unrelated Directions request.
                 if (routes.isEmpty()) autoStartOnRoute = false
-                // While Tor is not connected its own card says so, and stays (TorCard).
-                if (app.vela.ui.HideAddress.missedTraffic(mode, routes) && !app.vela.core.net.GoogleViaTor.waiting) showStatus(appContext.getString(R.string.hide_address_route))
+                // While Tor is not connected or Google is silent its own card says so, and stays (TorCard).
+                if (app.vela.ui.HideAddress.missedTraffic(mode, routes) && !app.vela.core.net.GoogleViaTor.waiting && !app.vela.net.TorLink.silent.value) showStatus(appContext.getString(R.string.hide_address_route))
                 shownDuration(routes)?.let { publishModeEta(etaKey, mode, formatDuration(it)) }
                 prefetchModeEtas(etaKey, origin, dest, stops, s.avoidTolls, s.avoidHighways, s.avoidFerries, s.directionsTimeMode, s.directionsTimeEpochSec, except = mode)
                 val flockEpoch = cameraRoutePlan.epoch

@@ -56,12 +56,17 @@ object TorLink {
     /** Something was not asked of Google since Tor was last connected ([GoogleViaTor.onMissed]). */
     val missed = mutableStateOf(false)
 
+    /** Tor is connected and Google does not answer through it, also after it was opened again. */
+    val silent = mutableStateOf(false)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var service: TorService? = null
     private val patience = TorPatience()
     @Volatile private var again = false
+    @Volatile private var doubt = false
+    private var doubtFrom = 0L
 
     /** Is Tor's library in this APK? It has none for 32-bit x86. */
     fun supported(context: Context): Boolean =
@@ -74,9 +79,11 @@ object TorLink {
         if (!supported(app)) { state.value = State.UNSUPPORTED; return }
         GoogleViaTor.connecting()
         GoogleViaTor.onMissed = { missed.value = true }
+        GoogleViaTor.onAnswer = ::heard
         state.value = State.CONNECTING
         percent.value = 0
         again = false
+        doubt = false
         patience.begin(now())
         job = scope.launch {
             while (isActive) {
@@ -111,6 +118,24 @@ object TorLink {
         GoogleViaTor.lost()
         state.value = State.OFF
         missed.value = false
+        silent.value = false
+    }
+
+    /**
+     * Google answered through Tor, or did not. While a network fades (a car that leaves home Wi-Fi)
+     * Tor says it is connected for as long as that lasts, 40 s in a test, so a request without an
+     * answer is what tells. Tor's connections are then opened again, once a minute at most: on a
+     * network that works it is back within 2 s, on a dead one it now says so.
+     */
+    @Synchronized
+    private fun heard(answer: Boolean) {
+        if (answer) { silent.value = false; return }
+        if (doubt || job?.isActive != true) return
+        if (now() < doubtFrom) { silent.value = true; return }
+        doubtFrom = now() + DOUBT_MS
+        doubt = true
+        GoogleViaTor.connecting()
+        wake.trySend(Unit)
     }
 
     /** "Reconnect": starts Tor again from the beginning. */
@@ -118,6 +143,8 @@ object TorLink {
     fun retry() {
         if (job?.isActive != true) return
         patience.begin(now())
+        missed.value = true
+        silent.value = false
         percent.value = 0
         state.value = State.CONNECTING
         again = true
@@ -166,11 +193,21 @@ object TorLink {
             while (true) {
                 if (again) throw IOException("asked to start again")
                 if (changes.take()) {
+                    doubt = false
                     if (changes.online) GoogleViaTor.connecting() else GoogleViaTor.lost()
                     NetTimes.request(if (changes.online) "tor: another network" else "tor: no network")
                     reopen()
                     since = now()
                     settled = since + SETTLE_MS
+                    patience.begin(since)
+                } else if (doubt) {
+                    doubt = false
+                    Log.i(TAG, "no answer from Google: opened again")
+                    NetTimes.request("tor: no answer, opened again")
+                    reopen()
+                    missed.value = true
+                    since = now()
+                    settled = since + DOUBT_SETTLE_MS
                     patience.begin(since)
                 }
                 online.value = changes.online && now() >= settled
@@ -187,6 +224,7 @@ object TorLink {
                         GoogleViaTor.connected(port)
                         state.value = State.CONNECTED
                         missed.value = false
+                        online.value = true
                     }
                     // Asked now and then all the same: a Tor that died says nothing.
                     withTimeoutOrNull(ALIVE_MS) { wake.receive() }
@@ -246,6 +284,9 @@ object TorLink {
     private const val SLOW_LOOK_MS = 5_000L
     private const val ALIVE_MS = 60_000L
     private const val SETTLE_MS = GoogleViaTor.START_WAIT_MS
+    private const val DOUBT_MS = 60_000L
+    /** Shorter: the request before it already took 10 s. */
+    private const val DOUBT_SETTLE_MS = 3_000L
     /** From here on the setting says Tor cannot be reached. It is still tried. */
     private const val GIVE_UP_MS = 45_000L
     private const val RESTART_MS = 10_000L

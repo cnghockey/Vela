@@ -42,6 +42,14 @@ object GoogleViaTor {
     /** Called when a Google request was not sent because Tor is not connected (set by the app; any thread). */
     @Volatile var onMissed: (() -> Unit)? = null
 
+    /** Google answered through Tor (true), or neither a request nor any asked after it was answered
+     *  (false): Tor says it is connected for as long as a fading network lasts (set by the app; any
+     *  thread). */
+    @Volatile var onAnswer: ((Boolean) -> Unit)? = null
+
+    /** A request canceled sooner than this says nothing: the user typed on, or left the page. */
+    internal var noAnswerMs = 10_000L
+
     /** How long after Tor began to connect a request still waits for it. A start with Tor's saved
      *  directory takes a few seconds; a first one takes longer, and the open sources answer. */
     const val START_WAIT_MS = 8_000L
@@ -51,16 +59,18 @@ object GoogleViaTor {
 
     private val lock = Object()
     private var connectingSince = 0L
+    private var connectedAt = 0L
+    private var answeredAt = 0L
     private var epoch = 0
     private var renewedAt: Long? = null
 
-    private fun now(): Long = System.nanoTime() / 1_000_000
+    internal fun now(): Long = System.nanoTime() / 1_000_000
 
     /** Tor began to connect: requests wait for it until [START_WAIT_MS] from now. */
     fun connecting() = synchronized(lock) { port = 0; connectingSince = now() }
 
     /** Tor is connected and its tunnel listens on [at]. */
-    fun connected(at: Int) = synchronized(lock) { port = at; lock.notifyAll() }
+    fun connected(at: Int) = synchronized(lock) { if (port != at) connectedAt = now(); port = at; lock.notifyAll() }
 
     /** Tor stopped, or lost its connection. */
     fun lost() = synchronized(lock) { port = 0; connectingSince = now() - START_WAIT_MS; lock.notifyAll() }
@@ -133,6 +143,14 @@ object GoogleViaTor {
         chain.proceed(chain.request())
     }
 
+    internal fun answered() { synchronized(lock) { answeredAt = now() }; onAnswer?.invoke(true) }
+
+    /** One asked at [askedAt] got no answer, or a refusal on two paths. It counts only when nothing
+     *  was answered since, or it is about that request and not about Tor. */
+    internal fun unanswered(askedAt: Long) {
+        if (synchronized(lock) { port != 0 && askedAt >= maxOf(connectedAt, answeredAt) }) onAnswer?.invoke(false)
+    }
+
     /** Google turns some exits away: a 403 or one of [GoogleRefusal]'s answers. */
     fun turnedAway(r: Response): Boolean = r.code == 403 || GoogleRefusal.refused(r.code, r.request.url)
 
@@ -152,5 +170,5 @@ object GoogleViaTor {
     }
 
     /** Tests: back to the start. */
-    internal fun reset() = synchronized(lock) { on = false; port = 0; connectingSince = 0; epoch = 0; renewedAt = null; newPath = null; onMissed = null }
+    internal fun reset() = synchronized(lock) { on = false; port = 0; connectingSince = 0; epoch = 0; renewedAt = null; newPath = null; onMissed = null; onAnswer = null; connectedAt = 0; answeredAt = 0; noAnswerMs = 10_000 }
 }

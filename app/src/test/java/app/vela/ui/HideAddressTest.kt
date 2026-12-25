@@ -43,14 +43,17 @@ class HideAddressTest {
     }
 
     @Test fun theCardAsksOnlyWhenGoogleWasNeededAndTorCouldBeThere() {
-        fun asks(uses: Boolean = true, missed: Boolean = true, online: Boolean = true, state: TorLink.State = TorLink.State.UNREACHABLE) =
-            HideAddress.asks(uses, missed, online, state)
+        fun asks(uses: Boolean = true, missed: Boolean = true, silent: Boolean = false, online: Boolean = true, state: TorLink.State = TorLink.State.UNREACHABLE) =
+            HideAddress.asks(uses, missed, silent, online, state)
         assertTrue(asks())
         assertTrue("it stays while Tor tries", asks(state = TorLink.State.CONNECTING))
         assertFalse("the setting is off, or the user goes on without", asks(uses = false))
         assertFalse("Google was not needed", asks(missed = false))
         assertFalse("no network: Tor has nothing to do with it", asks(online = false))
         for (s in listOf(TorLink.State.CONNECTED, TorLink.State.OFF, TorLink.State.UNSUPPORTED)) assertFalse("$s", asks(state = s))
+        assertTrue("Tor says it is connected and Google does not answer", asks(silent = true, state = TorLink.State.CONNECTED))
+        assertFalse(asks(silent = true, online = false))
+        assertFalse(asks(silent = true, uses = false))
     }
 
     /** What the phone keeps, as a map. */
