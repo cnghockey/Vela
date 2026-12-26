@@ -7,7 +7,7 @@
 Live traffic, through Tor. When you drive home, your address stays on your phone. No Google account, no Play Services, no Google code, no ads, no server of ours.
 And when a driver warns you about the police car behind the billboard, you can tip them in bitcoin. Or just wave. [The wallet is optional](#-bitcoin-is-optional).
 
-[**Download**](https://github.com/cnghockey/Vela/releases/latest) · [Anonymity](#-anonymity-first) · [Bitcoin is optional](#-bitcoin-is-optional) · [All the features](#all-the-features) · [Is my road covered?](#is-my-road-covered) · [**Add your region**](#help-us-we-can-only-drive-so-many-roads) · [Honest limits](#honest-limits)
+[**Download**](https://github.com/cnghockey/navstr/releases/latest) · [Anonymity](#-anonymity-first) · [Bitcoin is optional](#-bitcoin-is-optional) · [All the features](#all-the-features) · [Is my road covered?](#is-my-road-covered) · [**Add your region**](#help-us-we-can-only-drive-so-many-roads) · [Honest limits](#honest-limits)
 
 <p align="center">
 <img src="../docs/screenshots/05-navigation.png" width="185" alt="Turn-by-turn navigation with the speed limit">
@@ -156,10 +156,10 @@ You know your roads better than we do. You don't need to write code.
 
 | You can | How |
 |---|---|
-| **Add your country, state or city** | Many road agencies publish their works and closures as open data. Find the link and [send it to us](https://github.com/cnghockey/Vela/issues/new?template=add_region.yml). A region that uses a common format (WZDx, Open511) is often one line of code. |
+| **Add your country, state or city** | Many road agencies publish their works and closures as open data. Find the link and [send it to us](https://github.com/cnghockey/navstr/issues/new?template=add_region.yml). A region that uses a common format (WZDx, Open511) is often one line of code. |
 | **Add a toll road** | Send the link to the official price list, and tell us how the road bills you. |
 | **Report what you see** | The first driver to report in a town is a pioneer. The second one is a community. |
-| **Test it where you live** | Wrong turn? Silly pronunciation? A route through a lake? [Open an issue](https://github.com/cnghockey/Vela/issues/new/choose). |
+| **Test it where you live** | Wrong turn? Silly pronunciation? A route through a lake? [Open an issue](https://github.com/cnghockey/navstr/issues/new/choose). |
 | **Translate** | The newest screens speak only English and French. Your language is welcome. |
 | **Draw, film, write** | Icons, a short video, a better sentence on this page. |
 | **Write code** | [CONTRIBUTING.md](../CONTRIBUTING.md) has the ground rules. The road agencies are in [`RoadEventSources.kt`](../core/src/main/java/app/vela/core/data/RoadEventSources.kt). |
@@ -168,7 +168,7 @@ You know your roads better than we do. You don't need to write code.
 
 ## Install
 
-1. Download `navstr-all.apk` from the [latest release](https://github.com/cnghockey/Vela/releases/latest). It needs Android 8 or newer.
+1. Download `navstr-all.apk` from the [latest release](https://github.com/cnghockey/navstr/releases/latest). It needs Android 8 or newer.
 2. Open it on your phone. Android asks you to allow installs from your browser: allow it, then tap **Install**.
 3. The first start asks you: Google or not, Tor, road reports, and the wallet (off unless you turn it on).
 
@@ -202,7 +202,7 @@ Not this time? That's cool too. A star on this page helps other drivers find it.
 
 NavSTR is free software under the [GPL-3.0](../LICENSE).
 
-It is a modified version of [Vela Maps](https://github.com/PimpinPumpkin/Vela) by PimpinPumpkin and contributors, changed since November 2026. Vela's authors did not make NavSTR and do not check it: please [report NavSTR problems here](https://github.com/cnghockey/Vela/issues), not there. The [original README](../README.md) describes the base app and its data sources.
+It is a modified version of [Vela Maps](https://github.com/PimpinPumpkin/Vela) by PimpinPumpkin and contributors, changed since November 2026. Vela's authors did not make NavSTR and do not check it: please [report NavSTR problems here](https://github.com/cnghockey/navstr/issues), not there. The [original README](../README.md) describes the base app and its data sources.
 
 The app contains [Tor](https://www.torproject.org), packed for Android by the [Guardian Project](https://github.com/guardianproject/tor-android) ([licenses](../app/src/main/assets/licenses/Tor.txt)). NavSTR is not made or endorsed by the Tor Project. The icons are [Material Symbols](https://fonts.google.com/icons) (Apache 2.0).
 

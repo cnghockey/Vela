@@ -49,5 +49,5 @@ object VelaConfig {
      * the opposite of what earns headroom there. Google-facing requests are the ONLY place the
      * browser UA belongs.
      */
-    val VELA_UA: String get() = "NavSTR/0.5 (based on VelaMaps; +https://github.com/cnghockey/Vela)"
+    val VELA_UA: String get() = "NavSTR/0.5 (based on VelaMaps; +https://github.com/cnghockey/navstr)"
 }

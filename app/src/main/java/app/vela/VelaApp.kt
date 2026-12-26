@@ -89,8 +89,8 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.HideAddress.init(this) // "Tor: hide my IP from Google", off by default
         super.onCreate()
         // The releases this build updates from must have ITS app id, or Android installs a second app beside it.
-        // app.vela.dev = the update to Vela Test; any other id = NavSTR as its own app.
-        val ownReleases = "https://api.github.com/repos/cnghockey/" + if (BuildConfig.APPLICATION_ID == "app.vela.dev") "Vela" else "navstr"
+        // The releases are app.vela.dev. NavSTR under any other id asks a repo that does not exist yet: no update.
+        val ownReleases = "https://api.github.com/repos/cnghockey/" + if (BuildConfig.APPLICATION_ID == "app.vela.dev") "navstr" else "navstr-app"
         // A build's own data links (a local test server, -PobfManifestUrl= and the like), before
         // anything fetches. Blank means the compiled default in VelaLinks.
         app.vela.core.config.VelaLinks.compiled = mapOf(
