@@ -68,7 +68,7 @@ internal class NavController(
         fun startLocation()
         fun pauseLiveLocation()
         fun restartStaleTimer()
-        fun flashStatus(msg: String, millis: Long = 4500L)
+        fun flashStatus(msg: String, millis: Long = 4500L, icon: androidx.compose.ui.graphics.vector.ImageVector? = null)
         fun showStatus(msg: String, voiceAction: Boolean = false)
         fun updateSpeedLimit(here: LatLng)
         /** A list's sound for a place this fix is passing (a simulated drive's fixes skip the live handler). */
@@ -2000,7 +2000,7 @@ internal class NavController(
             },
         )
         android.util.Log.i("VelaRoadEvents", "alert ${e.kind} ${i + 1} of ${routeEvents.size}")
-        host.flashStatus(msg, 6000L)
+        host.flashStatus(msg, 6000L, app.vela.ui.RoadEventAlert.icon(e.kind))
         alert(msg) // a chime in Alerts only, like the camera alerts
         app.vela.car.CarBridge.toast(msg)
     }
@@ -2173,7 +2173,7 @@ internal class NavController(
             app.vela.ui.RoadReport.age(appContext, System.currentTimeMillis() / 1000 - r.createdAt),
         )
         android.util.Log.i("VelaRoadReports", "alert ${r.type} ${i + 1} of ${routeReports.size}")
-        host.flashStatus(msg, 6000L)
+        host.flashStatus(msg, 6000L, app.vela.ui.RoadReport.alertIcon(r.type, zoneKm))
         alert(msg)
         app.vela.car.CarBridge.toast(msg)
     }
@@ -2234,7 +2234,10 @@ internal class NavController(
                 app.vela.core.nostr.NostrRelays.publish(http, app.vela.core.nostr.NostrRelays.DEFAULT, e)
             }
             android.util.Log.i("VelaRoadReports", "report $type accepted by $accepted relay(s)")
-            host.flashStatus(appContext.getString(if (accepted > 0) R.string.road_report_sent else R.string.road_report_failed, label))
+            host.flashStatus(
+                appContext.getString(if (accepted > 0) R.string.road_report_sent else R.string.road_report_failed, label),
+                icon = app.vela.ui.RoadReport.icon(type),
+            )
         }
     }
 

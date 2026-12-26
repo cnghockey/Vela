@@ -2,6 +2,9 @@ package app.vela.ui
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.vela.core.data.RoadEventKind
+import app.vela.ui.icons.Sym
 
 /**
  * Whether work zones, closures and photo radar sites on the route are announced while navigating
@@ -16,6 +19,15 @@ import androidx.compose.runtime.mutableStateOf
 object RoadEventAlert {
     val works = mutableStateOf(true)
     val radar = mutableStateOf(false)
+
+    /** The picture on the card, the same as for a driver's report of the same thing
+     *  ([RoadReport.icon]). */
+    fun icon(kind: RoadEventKind): ImageVector = when (kind) {
+        RoadEventKind.PHOTO_RADAR -> Sym.SpeedCamera
+        RoadEventKind.WORK -> Sym.Construction
+        RoadEventKind.CLOSURE -> Sym.DoNotDisturbOn
+        RoadEventKind.RESTRICTION, RoadEventKind.INCIDENT -> Sym.Warning
+    }
 
     fun init(context: Context) {
         val p = prefs(context)

@@ -391,6 +391,8 @@ data class MapUiState(
     val statusOpensTtsSettings: Boolean = false, // the pill opens the SYSTEM voice settings, not Vela's library
     val statusVoiceDownloadId: String? = null, // the pill downloads THIS voice (the language's recommended one)
     val statusAutoMs: Long? = null, // the card's X counts this down and dismisses it; null = stays until dismissed
+    // The card's picture and the message it was made for ([iconForStatus]): no other message shows it.
+    val statusIcon: Pair<String, androidx.compose.ui.graphics.vector.ImageVector>? = null,
     val installingEngine: String? = null, // pkg of the voice engine currently downloading
     val voiceDownloadPct: Float? = null, // 0f..1f while the neural-voice model downloads; null = idle
     val installedVoiceIds: Set<String> = emptySet(), // Piper voices present on disk (the voice browser)
@@ -496,6 +498,9 @@ data class MapUiState(
     /** [etaTraffic] with the figures it was graded from and their source, for the trip notes. */
     fun tripTraffic(nowMs: Long = android.os.SystemClock.elapsedRealtime()): app.vela.core.nav.TripTraffic.Graded =
         app.vela.core.nav.TripTraffic.grade(activeRoute, tripAhead, nav.traveledM, nav.remainingDistance, nowMs, trafficStale)
+
+    /** The picture on the status card, or null when [status] came without one. */
+    val iconForStatus: androidx.compose.ui.graphics.vector.ImageVector? get() = statusIcon?.takeIf { it.first == status }?.second
 
     /** The lists whose pins and shapes draw on the map: those switched on, and the open one
      *  ([app.vela.core.model.ListsOnMap.shown]). [lists] itself while every list is on. */
@@ -646,7 +651,8 @@ class MapViewModel @Inject constructor(
             staleTimerJob?.cancel(); staleTimerJob = null
         }
         override fun restartStaleTimer() = this@MapViewModel.restartStaleTimer()
-        override fun flashStatus(msg: String, millis: Long) = this@MapViewModel.flashStatus(msg, millis)
+        override fun flashStatus(msg: String, millis: Long, icon: androidx.compose.ui.graphics.vector.ImageVector?) =
+            this@MapViewModel.flashStatus(msg, millis, icon = icon)
         override fun showStatus(msg: String, voiceAction: Boolean) = this@MapViewModel.showStatus(msg, voiceAction)
         override fun pruneOldTrips() = this@MapViewModel.pruneOldTrips()
         override fun endLocationTest() { if (_state.value.locationTestOn) this@MapViewModel.endLocationTest(forDrive = true) }
@@ -10612,10 +10618,13 @@ class MapViewModel @Inject constructor(
 
     /** A status banner that **auto-clears** after a few seconds (unlike [showStatus],
      *  which stays until dismissed) — for transient feedback like a finished download. */
-    fun flashStatus(msg: String, millis: Long = 4500L, voiceAction: Boolean = false, ttsSettings: Boolean = false, voiceDownloadId: String? = null) {
+    fun flashStatus(
+        msg: String, millis: Long = 4500L, voiceAction: Boolean = false, ttsSettings: Boolean = false, voiceDownloadId: String? = null,
+        icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    ) {
         statusJob?.cancel()
         _state.update {
-            it.copy(status = msg, statusVoiceAction = voiceAction, statusOpensTtsSettings = ttsSettings, statusVoiceDownloadId = voiceDownloadId, statusAutoMs = millis)
+            it.copy(status = msg, statusVoiceAction = voiceAction, statusOpensTtsSettings = ttsSettings, statusVoiceDownloadId = voiceDownloadId, statusAutoMs = millis, statusIcon = icon?.let { i -> msg to i })
         }
         statusJob = viewModelScope.launch {
             delay(millis)

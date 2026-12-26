@@ -2535,6 +2535,7 @@ fun MapScreen(
                         // library; for a language with no Vela voice (Japanese) it opens the phone's
                         // own voice settings instead, where the user can add a system voice.
                         autoMs = state.statusAutoMs,
+                        icon = state.iconForStatus,
                         pillLabel = when {
                             state.statusOpensTtsSettings -> stringResource(R.string.mapscreen_system_voices)
                             voiceDl != null -> app.vela.core.voice.PiperCatalog.byId(voiceDl)
@@ -5704,6 +5705,9 @@ private fun InfoCard(
     // Self-dismissing after this long: the dismiss pill carries the clock (TimedPromptButton);
     // focus anywhere on the card (reaching for it with keys) freezes it. Null = stays until answered.
     autoMs: Long? = null,
+    // What the message is about, for a glance while driving: the picture and the message in large
+    // type, in place of the title.
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     // Fixed sheet palette so this banner reads as the same gray as the place sheet
     // and results list, not a wallpaper-tinted Material card.
@@ -5731,7 +5735,11 @@ private fun InfoCard(
             )
         }
         val text: @Composable (Modifier) -> Unit = { m ->
-            Column(m) {
+            if (icon != null) Row(m, verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = SheetPalette.ink(dark))
+                Spacer(Modifier.width(12.dp))
+                Text(body, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = SheetPalette.ink(dark))
+            } else Column(m) {
                 Text(title, fontWeight = FontWeight.SemiBold, color = SheetPalette.ink(dark))
                 Text(body, style = MaterialTheme.typography.bodySmall, color = SheetPalette.dim(dark))
             }

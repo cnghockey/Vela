@@ -2,10 +2,13 @@ package app.vela.ui
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.vela.R
 import app.vela.core.data.RoadReportType
 import app.vela.core.nostr.Hex
 import app.vela.core.nostr.Schnorr
+import app.vela.ui.icons.Pothole
+import app.vela.ui.icons.Sym
 import java.io.File
 import java.security.SecureRandom
 
@@ -60,6 +63,28 @@ object RoadReport {
         RoadReportType.SURVEILLANCE_CAMERA -> R.string.road_report_surveillance_camera
         RoadReportType.OTHER -> R.string.road_report_other
     }
+
+    /** The picture beside [label], so a category is found at a glance: on the Report button's grid,
+     *  on the card for a report ahead and on "Still there?". */
+    fun icon(type: RoadReportType): ImageVector = when (type) {
+        RoadReportType.POLICE, RoadReportType.POLICE_STATION -> Sym.LocalPolice
+        RoadReportType.SPEED_CAMERA -> Sym.SpeedCamera
+        RoadReportType.TRAFFIC_JAM -> Sym.TrafficJam
+        RoadReportType.ACCIDENT -> Sym.CarCrash
+        RoadReportType.ROAD_CLOSURE -> Sym.DoNotDisturbOn
+        RoadReportType.CONSTRUCTION -> Sym.Construction
+        RoadReportType.HAZARD, RoadReportType.OTHER -> Sym.Warning
+        RoadReportType.ROAD_CONDITION -> Sym.UnpavedRoad
+        RoadReportType.POTHOLE -> Pothole
+        RoadReportType.FOG -> Sym.Foggy
+        RoadReportType.ICE -> Sym.AcUnit
+        RoadReportType.ANIMAL -> Sym.Pets
+        RoadReportType.SURVEILLANCE_CAMERA -> Sym.Videocam
+    }
+
+    /** The picture on the card for a report ahead. Where the law leaves only a danger zone to
+     *  announce ([RadarLaw]), the picture says no more than the words do. */
+    fun alertIcon(type: RoadReportType, zoneKm: Int): ImageVector = if (zoneKm > 0) Sym.Warning else icon(type)
 
     /** How long ago, in words a voice can read: minutes, then hours, then days. */
     fun age(context: Context, seconds: Long): String {
