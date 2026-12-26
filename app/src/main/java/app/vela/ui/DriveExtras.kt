@@ -45,7 +45,8 @@ import app.vela.wallet.ZapWallet
  * was set up before it existed ([Onboarding.showDriveExtras]). Nothing changes until Continue.
  *
  * The switches start on, except that one the user already turned off in Settings stays off. The
- * zap wallet is offered while there is none, and starts off for a driver whose own wallet pays. The
+ * zap wallet is offered while there is none, and starts off: a mint holds its sats and its address
+ * is public, so it is made only for a driver who asks for it. The
  * media controls also need Android's notification access, which only the user can give, so that
  * card carries a button to Android's page and reads the answer when the user comes back.
  */
@@ -55,7 +56,7 @@ fun DriveExtrasPage(onDone: () -> Unit) {
     var reports by rememberSaveable { mutableStateOf(RoadReport.on.value) }
     var media by rememberSaveable { mutableStateOf(NowPlaying.on.value || !NowPlaying.chosen(context)) }
     val offerWallet = remember { ZapWallet.supported && !ZapWallet.on.value }
-    var wallet by rememberSaveable { mutableStateOf(!RoadZap.ownWallet.value) }
+    var wallet by rememberSaveable { mutableStateOf(false) }
     var access by remember { mutableStateOf(NowPlaying.hasAccess(context)) }
     LifecycleResumeEffect(Unit) {
         access = NowPlaying.hasAccess(context)
