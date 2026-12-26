@@ -20,6 +20,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.Locale
@@ -111,13 +113,13 @@ class ExitNumberSameCourseTest {
     private fun reply(r: Request, code: Int, body: String = ""): Response =
         Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(code).message("").body(body.toResponseBody()).build()
 
-    @Test fun `the exit on a route that follows google's line all the way says google's number`() {
+    private fun planned(googleAnswers: Boolean): Route {
         NavStringsRegistry.setLocale(Locale.ENGLISH)
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val r = chain.request()
             val path = r.url.encodedPath
             when {
-                path == "/maps/preview/directions" -> reply(r, 200, googleReply())
+                path == "/maps/preview/directions" && googleAnswers -> reply(r, 200, googleReply())
                 "/route/v1/driving/" in path && r.url.queryParameter("steps") == "true" -> reply(r, 200, openReply())
                 else -> reply(r, 503)
             }
@@ -126,15 +128,26 @@ class ExitNumberSameCourseTest {
         val ctx = context(dir)
         val store = CalibrationStore(ctx, http)
         val source = GoogleMapsDataSource(http, GoogleSession(http, store), store, JsTransforms(store), DiagLog(ctx), noEngine)
-        val r = runBlocking {
+        return runBlocking {
             source.directions(
                 origin, destination, TravelMode.DRIVE, emptyList(),
                 avoidTolls = false, avoidHighways = false, avoidFerries = false, urgent = false,
                 departBearingDeg = null, budgetMs = null, behind = emptyList(), turnRound = null,
             )
         }.first()
+    }
+
+    @Test fun `the exit on a route that follows google's line all the way says google's number`() {
+        val r = planned(googleAnswers = true)
         assertEquals(RouteSource.OSRM, r.source)
         val exit = r.maneuvers.first { it.type == ManeuverType.RAMP_RIGHT }
         assertEquals("Take exit 75 toward Mace Boulevard", exit.instruction)
+    }
+
+    @Test fun `such a route says that google's line follows it, one made without google does not`() {
+        assertTrue(planned(googleAnswers = true).followsGoogle)
+        val alone = planned(googleAnswers = false)
+        assertEquals(RouteSource.OSRM, alone.source)
+        assertFalse(alone.followsGoogle)
     }
 }

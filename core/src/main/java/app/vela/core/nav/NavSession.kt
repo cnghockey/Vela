@@ -1640,7 +1640,7 @@ class NavSession @Inject constructor(
         // router's) is back on Google's line within seconds of a re-check that brings it forward,
         // so the fast cadence asks for it, and asks down to [OFF_LINE_MIN_RECHECK_M] (dial) from
         // the end: the open router's way into the destination is where it goes wrong.
-        val offLine = currentRoute != null && mode == TravelMode.DRIVE && RouteHeal.offGoogleLine(currentRoute)
+        val offLine = currentRoute != null && mode == TravelMode.DRIVE && RouteHeal.wantsGoogleLine(currentRoute)
         val degraded = currentRoute != null && (RouteHeal.degraded(currentRoute, mode) || offLine)
         val fastHeal = degraded && degradedFastRechecks < RecheckDials.degradedTries()
         // A car crawling where the route expected it to move is in traffic the route does not
@@ -1863,6 +1863,9 @@ class NavSession @Inject constructor(
             // The same roads are not a faster route: a lower time for them is fresher traffic, and
             // the arrival time above has already taken it. Offered, it was the road being driven.
             if (sameCourse && app.vela.core.data.RouteGeometry.sameRoad(current.polyline, candidate.polyline)) {
+                // Google goes this way too, so there is no line of Google's to ask for quickly.
+                if (candidate.followsGoogle) _state.value.route?.takeIf { it.polyline === current.polyline && !it.followsGoogle }
+                    ?.let { swapSameLine(it, it.copy(followsGoogle = true)) }
                 note("recheck: kept current route (same road, candidate saves ${saving.toInt()} s, traffic=$trafficAware)")
                 return@launch
             }

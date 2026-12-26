@@ -163,6 +163,11 @@ class RealEndsTest {
         assertTrue(drawn.minOf { it.distanceTo(standIn) } > 400.0)
     }
 
+    @Test fun `a route that google's line follows still says so with its real ends`() {
+        val on = google.copy(source = app.vela.core.model.RouteSource.OSRM, followsGoogle = true)
+        assertTrue(RealEnds.join(on, null, 0.0, open, RealEnds.into(line, standIn)!!)!!.followsGoogle)
+    }
+
     @Test fun `with no router a straight line ends the trip`() {
         val r = RealEnds.join(google, null, 0.0, RealEnds.straight(listOf(standIn, home)), len(line))
         assertTrue(r.polyline.last().distanceTo(home) < 1.0)

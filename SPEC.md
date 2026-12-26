@@ -1416,7 +1416,7 @@ stops at one too and holds its requests for a while (5.6, When Google refuses a 
 | Situation | Line | Steps | `RouteSource` |
 | --- | --- | --- | --- |
 | Both answer, Google's line leaves the open route | Google's | Open router's on shared road. On each differing stretch: matcher, else tiles, else bare turns (4.2) | `GOOGLE_HYBRID` |
-| Both answer, same road throughout | Open router's, with Google's times and spans | Open router's | `OSRM` |
+| Both answer, same road throughout | Open router's, with Google's times and spans | Open router's | `OSRM`, marked `followsGoogle` |
 | Google silent | Open router's, no traffic | Open router's | `OSRM` |
 | Open router silent | On-device route when a region answers, else Google's | That source's own. Google's top route named from the tiles (`googleAlone`), the rest abbreviated | `OBF`, `GOOGLE_LINE_NAMED`, `GOOGLE_ABBREVIATED` |
 | No network | On-device route, no traffic | On-device | `OBF` |
@@ -4574,6 +4574,11 @@ reroute's matched stretches built without their lane detail (`Route.lanesShort`,
   way into the destination, which can be the street next to the right one. Such a route is re-checked on the fast cadence, and down to
   `OFF_LINE_MIN_RECHECK_M` (300 m, dial `offLineRecheckM`) from the end instead of
   `MIN_RECHECK_DISTANCE_M`.
+  A route that Google's line runs along the whole way (`Route.followsGoogle`, set when the
+  comparison in 4.2 finds no stretch) is the open router's too, but goes Google's way already: it
+  keeps the normal cadence (`RouteHeal.wantsGoogleLine`). A re-check that brings such a route on the
+  road being driven puts the mark on the current one. Without it, the drive asked the same
+  question six times in its first two minutes.
 - Same road (`RouteGeometry.sameRoad`: every point along the candidate, every 50 m or more
   with at most 400 read, past its first 100 m, within 40 m of the current line): never offered.
   Its lower time is fresher traffic, and the recalibration above has taken it.

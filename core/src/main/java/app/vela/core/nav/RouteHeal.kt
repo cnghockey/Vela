@@ -35,6 +35,10 @@ object RouteHeal {
         r.source == RouteSource.OSRM || r.source == RouteSource.OSRM_VIA_SNAP || r.source == RouteSource.VALHALLA ||
             r.source == RouteSource.OBF || r.source == RouteSource.GRAPHHOPPER
 
+    /** Whether a drive on [r] asks quickly for Google's line: [r] is not that line, and does not have
+     *  it along it the whole way either ([Route.followsGoogle]). */
+    fun wantsGoogleLine(r: Route): Boolean = offGoogleLine(r) && !r.followsGoogle
+
     /**
      * What [candidate] would put right in [current], as words for the trip note ("steps",
      * "names", "lanes", "traffic", "line", joined by "+"), or null when it brings nothing or would

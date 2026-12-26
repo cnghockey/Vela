@@ -1933,6 +1933,9 @@ class GoogleMapsDataSource @Inject constructor(
                     if (bounded && mode == TravelMode.DRIVE && !avoidWanted && !snapWorthIt &&
                         app.vela.core.nav.RouteHeal.reroutesStandIn(r, googleBack = googleAll.isNotEmpty(), googleElsewhere = gTop != null && hybridStretches.isNotEmpty())
                     ) r.copy(standIn = true) else r
+                // Google's line runs along the open router's top route the whole way.
+                fun followedByGoogle(r: Route): Route =
+                    if (built != null && hybridStretches.isEmpty() && r.polyline === open.first().polyline && !r.standIn) r.copy(followsGoogle = true) else r
                 val primary = if (snapWorthIt) (listOf(applyTraffic(trafficRoute!!, gRef, if (hybrid != null) 1.0 else freeFlowCal)) + openOffered.map { applyTraffic(it, gTop, freeFlowCal) })
                     // Avoid on and the open router's top route already follows Google's avoiding
                     // course: that one route IS the avoiding route, but the open router's OTHER
@@ -1940,7 +1943,7 @@ class GoogleMapsDataSource @Inject constructor(
                     // not offered, the same rule as the snapped branch. Before this they were, and
                     // with Google having honored the avoid, without the "may still use" note.
                     else (if (avoidWanted && gTop != null) open.take(1) else open).map {
-                        standInFor(if (setAside != null) applyTraffic(it, setAside, freeFlowCal = speedCal(it, setAside)) else applyTraffic(it, gTop, freeFlowCal))
+                        followedByGoogle(standInFor(if (setAside != null) applyTraffic(it, setAside, freeFlowCal = speedCal(it, setAside)) else applyTraffic(it, gTop, freeFlowCal)))
                     }
                 // ALTERNATES to choose from = Google's OWN alternate routes (the real, traffic-aware ones you
                 // miss). Kept PROVISIONAL: their polyline + live ETA are shown now, but turn-by-turn is named

@@ -409,6 +409,9 @@ data class Route(
      *  or this route loops off its road and back (`RouteGeometry.loopsBack`). A re-check's Google
      *  line replaces it as it does a route planned on the phone (`RouteHeal.standIn`). */
     val standIn: Boolean = false,
+    /** The open router's route, with Google's line along it the whole way: the way Google goes, so a
+     *  drive does not ask quickly for Google's line to replace it ([app.vela.core.nav.RouteHeal]). */
+    val followsGoogle: Boolean = false,
     /** The ORDERED waypoint list this route was built through when the chooser's camera pass
      *  added side-street detour points to the user's stops (issue #600): the user's stops plus the
      *  invisible detour vias, in travel order. Empty for every ordinary route. Nav starts a drive on

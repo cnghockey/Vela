@@ -829,6 +829,8 @@ happens next depends on the candidate:
   first recheck that brings Google's line without turning you round or looping takes it. With no
   course known it waits. Those six fast rechecks run down to 300 m from the end, because the
   open router's way into the destination can be the street next to the right one.
+  When Google's line runs along the open router's route the whole way, there is nothing to
+  bring, and the drive keeps the normal interval from the start.
 - The same roads: never offered, whatever it saves. Every point along it, every 50 m or more,
   lies within 40 m of your line (`RouteGeometry.sameRoad`); the five-sample same-course test
   cannot tell a parallel street from the same one. Its lower time is fresher traffic, and it
